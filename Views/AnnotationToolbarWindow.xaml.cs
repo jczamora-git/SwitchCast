@@ -246,7 +246,8 @@ public sealed partial class AnnotationToolbarWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ViewModel.ActiveTool) ||
-            e.PropertyName == nameof(ViewModel.ActiveColorHex))
+            e.PropertyName == nameof(ViewModel.ActiveColorHex) ||
+            e.PropertyName == nameof(ViewModel.ActiveThickness))
         {
             DispatcherQueue.TryEnqueue(UpdateToolVisuals);
         }
@@ -276,8 +277,21 @@ public sealed partial class AnnotationToolbarWindow : Window
                     byte r = Convert.ToByte(hex.Substring(1, 2), 16);
                     byte g = Convert.ToByte(hex.Substring(3, 2), 16);
                     byte b = Convert.ToByte(hex.Substring(5, 2), 16);
-                    ActiveColorIndicator.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b));
+                    var brush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b));
+                    ActiveColorIndicator.Fill = brush;
+                    ThicknessIndicatorCircle.Fill = brush;
                 }
+            }
+            catch
+            {
+            }
+
+            // Update thickness preview indicator
+            try
+            {
+                double d = Math.Clamp(ViewModel.ActiveThickness, 2.0, 14.0);
+                ThicknessIndicatorCircle.Width = d;
+                ThicknessIndicatorCircle.Height = d;
             }
             catch
             {
