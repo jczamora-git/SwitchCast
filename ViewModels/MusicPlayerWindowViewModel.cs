@@ -49,6 +49,8 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
         _musicService.TrackChanged += OnTrackChanged;
         _musicService.PlaylistChanged += OnPlaylistChanged;
         _musicService.PositionChanged += OnPositionChanged;
+
+        UpdateActivePlaylistFlags();
     }
 
     public void SetDispatcherQueue(DispatcherQueue? dispatcherQueue)
@@ -376,6 +378,7 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
     {
         RunOnUIThread(() =>
         {
+            UpdateActivePlaylistFlags();
             OnPropertyChanged(nameof(PlaylistName));
             OnPropertyChanged(nameof(Playlists));
             OnPropertyChanged(nameof(DefaultPlaylists));
@@ -383,6 +386,21 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(ActivePlaylist));
             OnPropertyChanged(nameof(ActivePlaylistTracks));
         });
+    }
+
+    public void UpdateActivePlaylistFlags()
+    {
+        var current = _musicService.CurrentPlaylist;
+        var playlists = _musicService.Playlists;
+        if (playlists == null) return;
+
+        foreach (var p in playlists)
+        {
+            if (p != null)
+            {
+                p.IsActive = (current != null && p.Id == current.Id);
+            }
+        }
     }
 
     private void OnPositionChanged(object? sender, TimeSpan position)

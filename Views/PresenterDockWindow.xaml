@@ -133,26 +133,29 @@
                 <!-- Constant Live Action Controls (Full-contrast icons) -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <!-- Pause / Resume Presentation -->
-                    <Button Command="{x:Bind ViewModel.TogglePauseCommand}"
+                    <Button x:Name="PauseButton"
+                            Command="{x:Bind ViewModel.TogglePauseCommand}"
                             IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Pause / Resume Live Presentation (Ctrl+Shift+P)">
-                        <FontIcon Glyph="{x:Bind ViewModel.PauseButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            ToolTipService.ToolTip="{x:Bind ViewModel.PauseButtonTooltip, Mode=OneWay}">
+                        <FontIcon x:Name="PauseIcon" Glyph="{x:Bind ViewModel.PauseButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     </Button>
 
                     <!-- Blackout Privacy Screen -->
-                    <Button Command="{x:Bind ViewModel.ToggleBlackoutCommand}"
+                    <Button x:Name="BlackoutButton"
+                            Command="{x:Bind ViewModel.ToggleBlackoutCommand}"
                             IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Toggle Blackout Privacy Screen (Ctrl+Shift+B)">
-                        <FontIcon Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            ToolTipService.ToolTip="{x:Bind ViewModel.BlackoutButtonTooltip, Mode=OneWay}">
+                        <FontIcon x:Name="BlackoutIcon" Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     </Button>
 
                     <!-- Drawing Tools Launcher (Live Annotations) -->
-                    <Button Command="{x:Bind ViewModel.OpenDrawingToolsCommand}"
+                    <Button x:Name="DrawingButton"
+                            Command="{x:Bind ViewModel.OpenDrawingToolsCommand}"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Drawing Tools (Live Annotations)">
-                        <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                            ToolTipService.ToolTip="{x:Bind ViewModel.DrawingButtonTooltip, Mode=OneWay}">
+                        <FontIcon x:Name="DrawingIcon" Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                     </Button>
 
                     <!-- Music & Playlists Launcher -->
@@ -160,7 +163,8 @@
                             Command="{x:Bind ViewModel.OpenMusicPlayerCommand}"
                             Style="{StaticResource DockIconButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.MusicButtonTooltip, Mode=OneWay}">
-                        <FontIcon Glyph="{x:Bind ViewModel.MusicButtonGlyph, Mode=OneWay}"
+                        <FontIcon x:Name="ExpandedMusicIcon"
+                                  Glyph="{x:Bind ViewModel.MusicButtonGlyph, Mode=OneWay}"
                                   FontSize="11"
                                   Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                     </Button>

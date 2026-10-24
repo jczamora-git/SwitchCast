@@ -8,15 +8,15 @@ This is the authoritative progress, state, and environmental tracking document f
 
 - **Project**: SwitchCast
 - **Current Version**: v1.5.1
-- **Overall Status**: **Built, Packaged & Verified v1.5.1 (Presenter Workspace UX v3: Native Desktop Annotation Overlay Surface A with WDA_EXCLUDEFROMCAPTURE, Fixed Compact Music Player, Minimal SwitchDeck, Polished Drawing Toolbar, 529 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-24T22:30:00+08:00 (UTC+8)
+- **Overall Status**: **Built, Packaged & Verified v1.5.1 (Presenter Workspace UX v3 Second Pass: PowerPoint Slideshow Tracking, High-Contrast Unmistakable SwitchDeck States, Fixed 320 DIP Compact Music Player with View-Mode Auto-Sizing & Active Badges, Drawing Toolbar Work-Area Clamping with ScrollViewer, 529 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T01:00:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
 - [x] **SwitchCast Presenter Workspace UX v3 (Branch `feature/modular-presenter-workspace`)**:
-  - **Desktop Annotation Overlay — Surface A**:
+  - **Desktop Annotation Overlay — Surface A & PowerPoint Live Detection**:
     - Created native Win32 layered transparent window (`WS_POPUP`, `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) rendered via GDI+ (`PixelFormat32bppPARGB`, `SmoothingModeAntiAlias`) and updated with `UpdateLayeredWindow`.
     - Realized dual-surface architecture (Surface A on desktop screen over demonstrated app; Surface B on Presentation Output) bound to single authoritative `IAnnotationService`.
     - Two Input Modes: Pointer mode (click-through `WS_EX_TRANSPARENT`) and Draw mode (intercepts mouse/pen strokes with `SetCapture` and returns `MA_NOACTIVATE` so focus is never stolen from demonstrated app).
@@ -24,17 +24,21 @@ This is the authoritative progress, state, and environmental tracking document f
     - Capture Exclusion: Applied `SetWindowDisplayAffinity(hwnd, 0x00000011 /* WDA_EXCLUDEFROMCAPTURE */)` so Windows Graphics Capture excludes desktop overlay, preventing double-rendered strokes in Presentation Output.
     - Z-Order Protection: In `WM_NCHITTEST`, hits over SwitchDeck, Drawing Toolbar, and Music Player return `HTTRANSPARENT`, keeping toolbars fully interactive in all modes.
     - Target Tracking: Lightweight 100ms timer tracks active window moves/resizes/minimizes and automatically aligns or hides overlay.
-  - **Fixed-Size Compact Music Player**:
-    - Locked window to 340x190 DIPs with disabled resize borders.
+    - PowerPoint Slideshow Integration: Added Win32 `FindWindow("screenClass", null)` detection so the overlay tracks and aligns directly over active PowerPoint slideshows on the presenter's screen.
+  - **Fixed-Size Compact Music Player & Grouped Navigation**:
+    - Locked window to fixed 320 DIP width; dynamic height sizing: 190 DIPs for Now Playing and 265 DIPs for grouped Playlist View with strict `WS_THICKFRAME` removal and `WM_GETMINMAXINFO` clamping (strictly non-resizable by user).
+    - Added `ACTIVE` badge to active playlist and empty-state guidance for playlists without tracks.
     - In-window grouped playlist view (Default and User-created playlists) with back button navigation.
     - Minimized mode collapses to 44x44 floating badge at 0.5 opacity with drag-to-move and click-to-restore without playback interruptions.
-  - **Minimal SwitchDeck Redesign & Manual Hide**:
+  - **Minimal SwitchDeck Redesign & Unmistakable States**:
     - Streamlined primary dock row (480x38 DIPs); moved advanced options into organized More (`...`) menu grouped by Source mode, Presentation, PowerPoint, Video, Display.
+    - High-contrast visual button states: Blackout ON is filled with solid Accent brush and white glyph; Pause ON has distinct filled highlight; Drawing armed is highlighted with solid Accent fill; Music audio playback/mute is clearly differentiated from window visibility in both tooltips and styling.
     - Replaced buggy hover-oscillating timers with an explicit state machine: Visible -> Hidden (manual hide click) -> Revealed (hover over 50x5 native top-edge trigger window). Stays revealed until manually hidden.
-  - **Polished Drawing Toolbar**:
-    - Vertical toolbar with intentional 4-dot drag grip handle; replaced foot/shoe icon glyph `&#xE890;` with recognizable highlighter marker glyph `&#xE891;`.
+  - **Polished Drawing Toolbar & Short-Display Protection**:
+    - Vertical toolbar with intentional 4-dot drag grip handle; recognizable highlighter marker glyph `&#xE891;`.
     - Added live stroke thickness circle indicator and color preview.
-  - **Verification**: 529 automated unit and regression tests passing (0 failures), 0 compiler warnings/errors on Debug x64 and Release x64.
+    - Wrapped controls in a `ScrollViewer` and clamped toolbar height to `info.rcWork.Height - 32` so bottom tools (Clear All, Minimize, Close) are never clipped on short displays or laptops.
+  - **Verification**: 529 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64.
 - [x] **SwitchCast Modular Presenter Workspace & Live Annotations (Feature Branch `feature/modular-presenter-workspace`)**:
   - Implemented centralized `PresenterWindowCoordinator` (`IPresenterWindowCoordinator`) managing window states (`Closed`, `Visible`, `Minimized`), single HWND tracking, independent minimization/restoration, group minimize/restore (`MinimizeAll`, `RestoreAll`), and automated presentation teardown.
   - Enhanced SwitchDeck (`PresenterDockWindow` / `PresenterDockViewModel` / `PresenterDockMenuWindow`): enabled native minimization (`OverlappedPresenter.IsMinimizable = true`), added Minimize button, launchers for Drawing Tools and Music & Playlists, and group minimize/restore options in the More menu.

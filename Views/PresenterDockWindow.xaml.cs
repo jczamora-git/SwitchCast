@@ -243,6 +243,7 @@ public sealed partial class PresenterDockWindow : Window
         if (!_isClosed && WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
         {
             UpdateNonClientRegions();
+            UpdateActiveButtonStates();
         }
     }
 
@@ -488,7 +489,88 @@ public sealed partial class PresenterDockWindow : Window
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        // Note: No layout resize on active source changes; dock dimensions are stable
+        if (e.PropertyName == nameof(ViewModel.IsBlackout) ||
+            e.PropertyName == nameof(ViewModel.IsPaused) ||
+            e.PropertyName == nameof(ViewModel.IsDrawingArmed) ||
+            e.PropertyName == nameof(ViewModel.IsBackgroundMusicPlaying) ||
+            e.PropertyName == nameof(ViewModel.IsBackgroundMusicMuted))
+        {
+            DispatcherQueue.TryEnqueue(UpdateActiveButtonStates);
+        }
+    }
+
+    private void UpdateActiveButtonStates()
+    {
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
+
+        try
+        {
+            var accentBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+            var subtleBrush = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+            var transparentBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var primaryTextBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+            var secondaryTextBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            var whiteBrush = new SolidColorBrush(Microsoft.UI.Colors.White);
+
+            // 1. Blackout
+            if (ViewModel.IsBlackout)
+            {
+                BlackoutButton.Background = accentBrush;
+                BlackoutIcon.Foreground = whiteBrush;
+            }
+            else
+            {
+                BlackoutButton.Background = transparentBrush;
+                BlackoutIcon.Foreground = primaryTextBrush;
+            }
+
+            // 2. Pause
+            if (ViewModel.IsPaused)
+            {
+                PauseButton.Background = accentBrush;
+                PauseIcon.Foreground = whiteBrush;
+            }
+            else
+            {
+                PauseButton.Background = transparentBrush;
+                PauseIcon.Foreground = primaryTextBrush;
+            }
+
+            // 3. Drawing Armed
+            if (ViewModel.IsDrawingArmed)
+            {
+                DrawingButton.Background = accentBrush;
+                DrawingIcon.Foreground = whiteBrush;
+            }
+            else
+            {
+                DrawingButton.Background = transparentBrush;
+                DrawingIcon.Foreground = accentBrush;
+            }
+
+            // 4. Music Player & Audio status differentiation
+            if (ViewModel.IsBackgroundMusicPlaying)
+            {
+                if (ViewModel.IsBackgroundMusicMuted)
+                {
+                    ExpandedMusicButton.Background = subtleBrush;
+                    ExpandedMusicIcon.Foreground = secondaryTextBrush;
+                }
+                else
+                {
+                    ExpandedMusicButton.Background = subtleBrush;
+                    ExpandedMusicIcon.Foreground = accentBrush;
+                }
+            }
+            else
+            {
+                ExpandedMusicButton.Background = transparentBrush;
+                ExpandedMusicIcon.Foreground = primaryTextBrush;
+            }
+        }
+        catch
+        {
+        }
     }
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)

@@ -220,6 +220,21 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
             _currentTargetHwnd = IntPtr.Zero;
             _overlayWindow.UpdateBounds(monSrc.Left, monSrc.Top, monSrc.Width, monSrc.Height);
         }
+        else if (source is PowerPointSource ppt)
+        {
+            // Detect if PowerPoint has an active slide show window ("screenClass") on presenter desktop
+            IntPtr pptHwnd = FindWindow("screenClass", null);
+            if (pptHwnd != IntPtr.Zero && IsWindow(pptHwnd) && !IsIconic(pptHwnd))
+            {
+                _currentTargetHwnd = pptHwnd;
+                UpdateOverlayPositionAndBounds();
+            }
+            else
+            {
+                _currentTargetHwnd = IntPtr.Zero;
+                _overlayWindow.Hide();
+            }
+        }
         else
         {
             // For other sources, hide the desktop overlay unless a window/monitor is active
@@ -236,6 +251,15 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
         {
             _overlayWindow.Hide();
             return;
+        }
+
+        if (_currentTargetHwnd == IntPtr.Zero && _presentationCoordinator.CurrentPresentationSource is PowerPointSource)
+        {
+            IntPtr pptHwnd = FindWindow("screenClass", null);
+            if (pptHwnd != IntPtr.Zero && IsWindow(pptHwnd) && !IsIconic(pptHwnd))
+            {
+                _currentTargetHwnd = pptHwnd;
+            }
         }
 
         if (_currentTargetHwnd != IntPtr.Zero)
@@ -358,6 +382,9 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
         public int Right;
         public int Bottom;
     }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);

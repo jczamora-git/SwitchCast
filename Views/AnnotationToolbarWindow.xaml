@@ -42,7 +42,11 @@
                 Loaded="OnCardLoaded"
                 SizeChanged="OnCardSizeChanged">
 
-            <StackPanel Orientation="Vertical" Spacing="4" HorizontalAlignment="Center">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollMode="Auto"
+                          HorizontalScrollMode="Disabled">
+                <StackPanel Orientation="Vertical" Spacing="4" HorizontalAlignment="Center">
                 <!-- Clear Intentional Drag Grip Handle (Caption) -->
                 <Border x:Name="DragGripHeader"
                         Height="14"
@@ -232,6 +236,7 @@
                     <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Button>
             </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </Window>

@@ -49,9 +49,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - Added intentional 4-dot drag grip handle at the top of the vertical toolbar.
   - Replaced foot/shoe icon glyph `&#xE890;` with recognizable highlighter marker glyph `&#xE891;`.
   - Added live preview indicator for selected stroke color and dynamic thickness preview circle.
+- **Second Pass — Usability Refinements & PowerPoint Integration**:
+  - **PowerPoint Live Slideshow Detection (`Services/Annotations/DesktopAnnotationOverlayService.cs`)**: Added Win32 `FindWindow("screenClass", null)` detection so the desktop overlay automatically tracks and aligns directly over active PowerPoint slideshows on the presenter's screen.
+  - **Fixed 320 DIP Music Player with Dynamic Height Sizing (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`)**: Set fixed 320 DIP width; dynamic height transitions between 190 DIPs (Now Playing) and 265 DIPs (Playlist View) with `WM_GETMINMAXINFO` clamping (strictly non-resizable by user).
+  - **Playlist View Polish (`Models/Music/MusicPlaylist.cs`, `ViewModels/MusicPlayerWindowViewModel.cs`)**: Added `ACTIVE` badge to active playlist and friendly empty-state text when a playlist has no tracks.
+  - **SwitchDeck Unmistakable Visual States (`ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
+    - Blackout ON is filled with solid Accent fill and white glyph.
+    - Pause ON has distinct filled highlight.
+    - Drawing armed is highlighted with solid Accent fill and white icon.
+    - Music audio playback and mute state are explicitly separated from window visibility in both tooltips and styling.
+  - **Drawing Toolbar Short-Display Protection (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**: Wrapped vertical toolbar in a `ScrollViewer` and clamped toolbar height to `info.rcWork.Height - 32`, ensuring bottom controls (Clear All, Minimize, Close) never clip on short displays.
 
 ### Tested (test / automated / regression)
-- Added unit tests in `DesktopAnnotationOverlayTests.cs` (6 test cases), `PresenterDockServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs`. Total automated test suite passing: **529 tests (0 failures, 100% pass rate)**.
+- Added unit tests in `DesktopAnnotationOverlayTests.cs`, `PresenterDockServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs`.
+- Total automated test suite passing: **529 tests (0 failures, 100% pass rate)**.
+- Verified compilation on Debug x64 (0 warnings, 0 errors) and Release x64 (0 warnings, 0 errors).
 
 ## [Unreleased — Modular Presenter Workspace & Live Annotations] - 2026-10-24
 

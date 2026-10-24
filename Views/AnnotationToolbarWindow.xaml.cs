@@ -178,10 +178,19 @@ public sealed partial class AnnotationToolbarWindow : Window
         int pixelWidth = (int)Math.Round(46.0 * scale);
         int pixelHeight = (int)Math.Round(480.0 * scale);
 
-        _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
-
         var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+
+        if (GetMonitorInfo(hMonitor, ref info))
+        {
+            int maxWorkHeight = (info.rcWork.Bottom - info.rcWork.Top) - (int)Math.Round(32.0 * scale);
+            if (pixelHeight > maxWorkHeight && maxWorkHeight > 200)
+            {
+                pixelHeight = maxWorkHeight;
+            }
+        }
+
+        _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
         if (_lastSessionPosition.HasValue && GetMonitorInfo(hMonitor, ref info))
         {

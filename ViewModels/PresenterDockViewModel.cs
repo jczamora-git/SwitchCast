@@ -26,6 +26,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     private readonly INavigationService? _navigationService;
     private readonly IWindowActivationService? _activationService;
     private readonly Services.Presenter.IPresenterWindowCoordinator? _coordinator;
+    private readonly Services.Annotations.IAnnotationService? _annotationService;
     private DispatcherQueue? _dispatcherQueue;
     private IUIThreadDispatcher? _dispatcher;
     private DispatcherQueueTimer? _playbackTimer;
@@ -46,7 +47,8 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         Services.Music.IBackgroundMusicService? backgroundMusicService = null,
         INavigationService? navigationService = null,
         IWindowActivationService? activationService = null,
-        Services.Presenter.IPresenterWindowCoordinator? coordinator = null)
+        Services.Presenter.IPresenterWindowCoordinator? coordinator = null,
+        Services.Annotations.IAnnotationService? annotationService = null)
     {
         _presentationCoordinator = presentationCoordinator ?? throw new ArgumentNullException(nameof(presentationCoordinator));
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
@@ -58,9 +60,20 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         _navigationService = navigationService;
         _activationService = activationService;
         _coordinator = coordinator;
+        _annotationService = annotationService;
 
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _dispatcher = UIThreadDispatcherProvider.Resolve(uiDispatcher);
+
+        if (_annotationService is not null)
+        {
+            _annotationService.StateChanged += OnAnnotationStateChanged;
+        }
+
+        if (_coordinator is not null)
+        {
+            _coordinator.WindowStateChanged += OnCoordinatorWindowStateChanged;
+        }
 
         _presentationStateService.PropertyChanged += OnStatePropertyChanged;
         _presentationCoordinator.PropertyChanged += OnCoordinatorPropertyChanged;
@@ -221,6 +234,43 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
             _backgroundMusicService.PositionChanged -= OnBackgroundMusicPositionChanged;
             _backgroundMusicService.PlaylistChanged -= OnBackgroundMusicPlaylistChanged;
         }
+
+        if (_annotationService is not null)
+        {
+            _annotationService.StateChanged -= OnAnnotationStateChanged;
+        }
+
+        if (_coordinator is not null)
+        {
+            _coordinator.WindowStateChanged -= OnCoordinatorWindowStateChanged;
+        }
+    }
+
+    private void OnAnnotationStateChanged(object? sender, EventArgs e)
+    {
+        RunOnUIThread(NotifyAnnotationProperties);
+    }
+
+    private void OnCoordinatorWindowStateChanged(object? sender, Models.Presenter.PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            if (kind == Models.Presenter.PresenterWindowKind.MusicPlayer)
+            {
+                NotifyBackgroundMusicProperties();
+            }
+            else if (kind == Models.Presenter.PresenterWindowKind.DrawingTools)
+            {
+                NotifyAnnotationProperties();
+            }
+        });
+    }
+
+    public void NotifyAnnotationProperties()
+    {
+        OnPropertyChanged(nameof(IsDrawingArmed));
+        OnPropertyChanged(nameof(DrawingButtonTooltip));
+        OnPropertyChanged(nameof(DrawingButtonGlyph));
     }
 
     private void OnWindowOpened(object? sender, EventArgs e) => RunOnUIThread(NotifyFullscreenProperties);
@@ -372,9 +422,25 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
     public string PauseButtonGlyph => IsPaused ? "\uE768" : "\uE769"; // Play / Pause
 
+    public string PauseButtonTooltip => IsPaused
+        ? "Presentation PAUSED — Video output is frozen (Click to resume)"
+        : "Pause / Resume Live Presentation (Ctrl+Shift+P)";
+
     public string BlackoutButtonText => IsBlackout ? "Restore" : "Blackout";
 
     public string BlackoutButtonGlyph => IsBlackout ? "\uE7B3" : "\uED1A"; // Eye / Closed Eye
+
+    public string BlackoutButtonTooltip => IsBlackout
+        ? "Blackout ACTIVE — Audience screen is black (Click to restore)"
+        : "Toggle Blackout Privacy Screen (Ctrl+Shift+B)";
+
+    public bool IsDrawingArmed => _annotationService is not null && _annotationService.ActiveTool != Models.Annotations.AnnotationTool.Pointer;
+
+    public string DrawingButtonGlyph => "\uED63";
+
+    public string DrawingButtonTooltip => IsDrawingArmed
+        ? $"Drawing ARMED: {_annotationService?.ActiveTool} (Click to open toolbar, Ctrl+Shift+A for desktop draw)"
+        : "Drawing Tools (Live Annotations)";
 
     // ==========================================
     // VIDEO PLAYBACK CONTROLS & TIMELINE
@@ -889,6 +955,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyFullscreenProperties();
         NotifyModeProperties();
         NotifyBackgroundMusicProperties();
+        NotifyAnnotationProperties();
         OnPropertyChanged(nameof(ShowPresentationCursor));
         OnPropertyChanged(nameof(PresentationCursorGlyph));
         OnPropertyChanged(nameof(PresentationCursorTooltip));
@@ -1014,9 +1081,27 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyBackgroundMusicProperties();
     }
 
-    public string MusicButtonTooltip => IsBackgroundMusicPlaying
-        ? $"Background Music: {BackgroundMusicTrackTitle} (Playing)"
-        : "Background Music (SwitchDeck)";
+    public string MusicButtonTooltip
+    {
+        get
+        {
+            var windowState = _coordinator?.GetWindowState(Models.Presenter.PresenterWindowKind.MusicPlayer) ?? Models.Presenter.PresenterWindowState.Closed;
+            string windowDesc = windowState switch
+            {
+                Models.Presenter.PresenterWindowState.Visible => "Window: Open",
+                Models.Presenter.PresenterWindowState.Minimized => "Window: Minimized to Floating Badge",
+                _ => "Window: Closed"
+            };
+
+            string audioStatus = IsBackgroundMusicPlaying
+                ? $"Playing: {BackgroundMusicTrackTitle}"
+                : (IsBackgroundMusicPaused ? $"Paused: {BackgroundMusicTrackTitle}" : "Playback: Stopped");
+
+            string muteStatus = IsBackgroundMusicMuted ? " [MUTED]" : string.Empty;
+
+            return $"Music & Playlists ({windowDesc}) — {audioStatus}{muteStatus} (Click to toggle player)";
+        }
+    }
 
     public string MusicButtonGlyph => "\uE8D6";
 

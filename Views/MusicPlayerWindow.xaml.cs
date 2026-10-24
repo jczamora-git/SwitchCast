@@ -22,8 +22,9 @@ namespace SwitchCast.Views;
 /// </summary>
 public sealed partial class MusicPlayerWindow : Window
 {
-    private const double FixedPlayerWidthDip = 340.0;
-    private const double FixedPlayerHeightDip = 190.0;
+    private const double FixedPlayerWidthDip = 320.0;
+    private const double NowPlayingHeightDip = 190.0;
+    private const double PlaylistViewHeightDip = 265.0;
     private const double BadgeSizeDip = 44.0;
 
     private static PointInt32? _lastSessionPosition;
@@ -46,6 +47,7 @@ public sealed partial class MusicPlayerWindow : Window
     public MusicPlayerWindow()
     {
         ViewModel = App.Current.Services.GetRequiredService<MusicPlayerWindowViewModel>();
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         InitializeComponent();
         Bindings.Update();
 
@@ -143,8 +145,9 @@ public sealed partial class MusicPlayerWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
+        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
         int widthPx = (int)Math.Round(FixedPlayerWidthDip * scale);
-        int heightPx = (int)Math.Round(FixedPlayerHeightDip * scale);
+        int heightPx = (int)Math.Round(targetHeightDip * scale);
         _appWindow?.Resize(new SizeInt32(widthPx, heightPx));
 
         EnsureWindowInWorkArea(widthPx, heightPx);
@@ -153,6 +156,31 @@ public sealed partial class MusicPlayerWindow : Window
         Restored?.Invoke(this, EventArgs.Empty);
         SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         Activate();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MusicPlayerWindowViewModel.IsPlaylistView))
+        {
+            DispatcherQueue.TryEnqueue(ApplyViewModeSizing);
+        }
+    }
+
+    private void ApplyViewModeSizing()
+    {
+        if (_isClosed || _isBadgeMode || WindowHandle == IntPtr.Zero || _appWindow is null) return;
+
+        uint dpi = GetDpiForWindow(WindowHandle);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
+
+        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
+        int widthPx = (int)Math.Round(FixedPlayerWidthDip * scale);
+        int heightPx = (int)Math.Round(targetHeightDip * scale);
+
+        _appWindow.Resize(new SizeInt32(widthPx, heightPx));
+        EnsureWindowInWorkArea(widthPx, heightPx);
+        UpdateNonClientRegions();
     }
 
     private void OnMinimizeClicked(object sender, RoutedEventArgs e)
@@ -211,8 +239,9 @@ public sealed partial class MusicPlayerWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
+        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
         int pixelWidth = (int)Math.Round(FixedPlayerWidthDip * scale);
-        int pixelHeight = (int)Math.Round(FixedPlayerHeightDip * scale);
+        int pixelHeight = (int)Math.Round(targetHeightDip * scale);
 
         _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
@@ -365,6 +394,7 @@ public sealed partial class MusicPlayerWindow : Window
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         if (_appWindow is not null)
         {
             if (!_isBadgeMode)
@@ -399,7 +429,7 @@ public sealed partial class MusicPlayerWindow : Window
             double scale = dpi / 96.0;
 
             double targetWidth = _isBadgeMode ? BadgeSizeDip : FixedPlayerWidthDip;
-            double targetHeight = _isBadgeMode ? BadgeSizeDip : FixedPlayerHeightDip;
+            double targetHeight = _isBadgeMode ? BadgeSizeDip : (ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip);
 
             int pxW = (int)Math.Round(targetWidth * scale);
             int pxH = (int)Math.Round(targetHeight * scale);
