@@ -8,23 +8,33 @@ This is the authoritative progress, state, and environmental tracking document f
 
 - **Project**: SwitchCast
 - **Current Version**: v1.5.1
-- **Overall Status**: **Built, Packaged & Verified v1.5.1 (GPU-Resident D3D11 Presentation Pipeline with DirectComposition swapchain, zero-copy native interop, throttled preview readbacks, automatic software fallback, 490 automated tests passing, 0 build warnings/errors)**
-- **Last Updated**: 2026-10-24T16:15:00+08:00 (UTC+8)
+- **Overall Status**: **Built, Packaged & Verified v1.5.1 (Presenter Workspace UX v3: Native Desktop Annotation Overlay Surface A with WDA_EXCLUDEFROMCAPTURE, Fixed Compact Music Player, Minimal SwitchDeck, Polished Drawing Toolbar, 529 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-24T22:30:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
-- [x] **SwitchCast Modular Presenter Workspace UX Refinements & Bug Fixes (Branch `feature/modular-presenter-workspace`)**:
-  - **Critical Bug Fix — Annotation Stroke Persistence**: Fixed synchronous `PointerCaptureLost` race condition in `PresentationWindow.xaml.cs` where `ReleasePointerCapture(e.Pointer)` was called before committing the in-progress stroke, firing `OnAnnotationPointerCaptureLost` which set `_inProgressStroke = null` and discarded the polyline before `_annotationService.AddStroke()` was invoked. Introduced `CommitInProgressStroke()` committing valid strokes prior to releasing capture, and added single-point dot support (`stroke.AddPoint(offset)`).
-  - **Drawing Toolbar Controls Functional Fix**: Confined Windows caption dragging in `AnnotationToolbarWindow` strictly to a dedicated `DragGripHeader` at the top of the toolbar. Eliminated the bug where marking the whole window as `Caption` caused color swatches, thickness sliders, undo/redo, clear all, and flyout clicks to be intercepted as window drag operations.
-  - **Vertical Adobe-Style Drawing Toolbar Redesign**: Rebuilt `AnnotationToolbarWindow` as a slim (~44 DIPs wide x 386 DIPs high) vertical floating toolbar positioned at the left-center of the presenter monitor work area (`X = rcWork.Left + 16, Y = rcWork.Top + (rcWork.Height - Height) / 2`). Added distinct active tool border indicators and right-opening flyouts (`Placement="RightEdgeAlignedTop"`) for color palette and stroke width presets.
-  - **Resizable Bottom-Right Music Mini-Player**: Reconfigured `MusicPlayerWindow` to a resizable floating mini-player defaulting to the lower-right corner of the presenter monitor (`X = rcWork.Right - width - 20, Y = rcWork.Bottom - height - 20`). Enabled native window resizing (`presenter.IsResizable = true`, `WS_THICKFRAME`, `WM_GETMINMAXINFO` clamped to min 320x175 DIPs). Preserved single authoritative `IBackgroundMusicService` instance without playback interruptions or seek resets on resize. Added collapsible playlist toggle and vertical scrollable track list.
-  - **SwitchDeck Top-Center Placement & Auto-Hide Hover-to-Reveal**: Defaulted SwitchDeck (`PresenterDockWindow`) to top-center of presenter monitor (`X = rcWork.Left + (workWidth - width) / 2, Y = rcWork.Top + 12`). Preserved user preferred coordinates upon manual drag. Added distinct `PresenterWindowState.AutoHidden` state: clicking Minimize slides the dock upward into the top edge leaving a sleek bottom pull handle (`RevealHandleTab`); hovering over the handle for 100ms slides it down smoothly; leaving the dock collapses it after 450ms.
-  - **Visual Hierarchy & Window Controls**: Updated SwitchDeck with distinct horizontal ellipsis (`...`) for More actions, minus icon (`&#xE921;`) for Auto-Hide to top edge, and X (`&#xE8BB;`) for primary Stop & Close, separated by subtle vertical dividers.
-  - **Presenter Actions Menu Clipping Fix**: Fixed dynamic height measurement in `PresenterDockMenuWindow.xaml.cs` and wrapped `MoreMenuPanel` in a `ScrollViewer` clamped against monitor work area, eliminating clipping on compact laptop screens.
-  - **Stop Presentation UI Simplification**: Removed redundant Stop Presentation button from SwitchDeck and More menu; designated SwitchDeck (X) as the primary Stop & Close control with existing confirmation dialog.
-  - **Verification & Test Suite**: 518 automated unit tests passing (0 failures), 0 build errors, 0 build warnings on Debug x64 and Release x64.
+- [x] **SwitchCast Presenter Workspace UX v3 (Branch `feature/modular-presenter-workspace`)**:
+  - **Desktop Annotation Overlay — Surface A**:
+    - Created native Win32 layered transparent window (`WS_POPUP`, `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) rendered via GDI+ (`PixelFormat32bppPARGB`, `SmoothingModeAntiAlias`) and updated with `UpdateLayeredWindow`.
+    - Realized dual-surface architecture (Surface A on desktop screen over demonstrated app; Surface B on Presentation Output) bound to single authoritative `IAnnotationService`.
+    - Two Input Modes: Pointer mode (click-through `WS_EX_TRANSPARENT`) and Draw mode (intercepts mouse/pen strokes with `SetCapture` and returns `MA_NOACTIVATE` so focus is never stolen from demonstrated app).
+    - Mode Switching & Esc Key: `Esc` and right-click leave Draw mode; `Ctrl+Shift+A` toggles Draw mode globally without conflicting with other hotkeys.
+    - Capture Exclusion: Applied `SetWindowDisplayAffinity(hwnd, 0x00000011 /* WDA_EXCLUDEFROMCAPTURE */)` so Windows Graphics Capture excludes desktop overlay, preventing double-rendered strokes in Presentation Output.
+    - Z-Order Protection: In `WM_NCHITTEST`, hits over SwitchDeck, Drawing Toolbar, and Music Player return `HTTRANSPARENT`, keeping toolbars fully interactive in all modes.
+    - Target Tracking: Lightweight 100ms timer tracks active window moves/resizes/minimizes and automatically aligns or hides overlay.
+  - **Fixed-Size Compact Music Player**:
+    - Locked window to 340x190 DIPs with disabled resize borders.
+    - In-window grouped playlist view (Default and User-created playlists) with back button navigation.
+    - Minimized mode collapses to 44x44 floating badge at 0.5 opacity with drag-to-move and click-to-restore without playback interruptions.
+  - **Minimal SwitchDeck Redesign & Manual Hide**:
+    - Streamlined primary dock row (480x38 DIPs); moved advanced options into organized More (`...`) menu grouped by Source mode, Presentation, PowerPoint, Video, Display.
+    - Replaced buggy hover-oscillating timers with an explicit state machine: Visible -> Hidden (manual hide click) -> Revealed (hover over 50x5 native top-edge trigger window). Stays revealed until manually hidden.
+  - **Polished Drawing Toolbar**:
+    - Vertical toolbar with intentional 4-dot drag grip handle; replaced foot/shoe icon glyph `&#xE890;` with recognizable highlighter marker glyph `&#xE891;`.
+    - Added live stroke thickness circle indicator and color preview.
+  - **Verification**: 529 automated unit and regression tests passing (0 failures), 0 compiler warnings/errors on Debug x64 and Release x64.
 - [x] **SwitchCast Modular Presenter Workspace & Live Annotations (Feature Branch `feature/modular-presenter-workspace`)**:
   - Implemented centralized `PresenterWindowCoordinator` (`IPresenterWindowCoordinator`) managing window states (`Closed`, `Visible`, `Minimized`), single HWND tracking, independent minimization/restoration, group minimize/restore (`MinimizeAll`, `RestoreAll`), and automated presentation teardown.
   - Enhanced SwitchDeck (`PresenterDockWindow` / `PresenterDockViewModel` / `PresenterDockMenuWindow`): enabled native minimization (`OverlappedPresenter.IsMinimizable = true`), added Minimize button, launchers for Drawing Tools and Music & Playlists, and group minimize/restore options in the More menu.

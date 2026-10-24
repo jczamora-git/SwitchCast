@@ -180,6 +180,7 @@ public partial class App : Application
 
         // Live Annotation Services
         services.AddSingleton<IAnnotationService, AnnotationService>();
+        services.AddSingleton<IDesktopAnnotationOverlayService, DesktopAnnotationOverlayService>();
 
         // Presentation Output & Orchestration Services
         services.AddSingleton<IWindowActivationService, Win32WindowActivationService>();
@@ -286,6 +287,10 @@ public partial class App : Application
                 case Models.HotkeyAction.SelectSource5:
                     _ = presentationCoordinator.SwitchToSourceIndexAsync(4);
                     break;
+                case Models.HotkeyAction.ToggleAnnotationDrawMode:
+                    var desktopAnnotationService = Services.GetService<IDesktopAnnotationOverlayService>();
+                    desktopAnnotationService?.ToggleDrawMode();
+                    break;
             }
         };
 
@@ -332,6 +337,9 @@ public partial class App : Application
 
             var presenterCoordinator = Services.GetService<IPresenterWindowCoordinator>();
             presenterCoordinator?.SetDispatcherQueue(_mainWindow.DispatcherQueue);
+
+            var desktopOverlayService = Services.GetService<IDesktopAnnotationOverlayService>();
+            desktopOverlayService?.SetDispatcherQueue(_mainWindow.DispatcherQueue);
 
             var reportingService = Services.GetService<SwitchCast.Services.Diagnostics.IErrorReportingService>();
             _uiHangWatchdog = new SwitchCast.Services.Diagnostics.UIHangWatchdog(_mainWindow.DispatcherQueue, reportingService);

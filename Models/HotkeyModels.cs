@@ -18,7 +18,8 @@ public enum HotkeyAction
     SelectSource2,
     SelectSource3,
     SelectSource4,
-    SelectSource5
+    SelectSource5,
+    ToggleAnnotationDrawMode
 }
 
 /// <summary>

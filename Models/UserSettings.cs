@@ -193,6 +193,14 @@ public class UserSettings
         },
         new HotkeyBinding
         {
+            Action = HotkeyAction.ToggleAnnotationDrawMode,
+            Modifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
+            VirtualKey = 0x41, // 'A'
+            Name = "Toggle Screen Annotation Draw Mode",
+            Description = "Toggles drawing directly on screen over the demonstrated app (Esc to exit)."
+        },
+        new HotkeyBinding
+        {
             Action = HotkeyAction.ShowDashboard,
             Modifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
             VirtualKey = 0x4D, // 'M'

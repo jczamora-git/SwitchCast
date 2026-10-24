@@ -7,30 +7,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## [Unreleased — Modular Presenter Workspace Refinements & Bug Fixes] - 2026-10-24
+## [Unreleased — Presenter Workspace UX v3 (Bug Fixes, Minimal UI, Desktop Annotation Overlay)] - 2026-10-24
 
-### Fixed (fix / annotations / winui3 / pointer / positioning / ux)
-- **Annotation Stroke Disappearance Bug (`Views/PresentationWindow.xaml.cs`)**:
-  - Resolved race condition where calling `ReleasePointerCapture()` synchronously triggered `OnAnnotationPointerCaptureLost`, clearing `_inProgressStroke = null` and removing the active polyline shape before committing the stroke to `IAnnotationService`.
-  - Implemented `CommitInProgressStroke()` committing valid strokes prior to releasing capture and persisting single-click point dots (`stroke.AddPoint(offset)`).
-- **Drawing Toolbar Controls Functional Fix (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**:
-  - Confined Windows non-client caption drag regions strictly to `DragGripHeader`, preventing title bar drag gestures from intercepting clicks on tool buttons, color swatches, thickness sliders, undo/redo, clear all, and flyouts.
-- **Vertical Adobe-Style Drawing Toolbar Redesign (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**:
-  - Rebuilt toolbar into a narrow (~44 DIPs wide x 386 DIPs high) vertical floating toolbar positioned at the center-left work area of the presenter monitor (`X = rcWork.Left + 16, Y = rcWork.Top + (rcWork.Height - Height) / 2`).
-  - Added distinct active tool border indicators and right-opening flyout popovers (`Placement="RightEdgeAlignedTop"`).
-- **Resizable Lower-Right Music Mini-Player (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`)**:
-  - Repositioned Music window to lower-right corner of presenter monitor (`X = rcWork.Right - width - 20, Y = rcWork.Bottom - height - 20`).
-  - Enabled native window resizing (`presenter.IsResizable = true`, `WS_THICKFRAME`, and `WM_GETMINMAXINFO` clamping to min 320x175 DIPs).
-  - Added responsive reflow layout with collapsible playlist view and vertical track scrolling without interrupting playback.
-- **SwitchDeck Top-Center Placement & Auto-Hide Hover-to-Reveal (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
-  - Defaulted SwitchDeck to top-center of presenter monitor (`X = rcWork.Left + (workWidth - width) / 2, Y = rcWork.Top + 12`).
-  - Preserved user manual drag coordinates across presentation updates.
-  - Added `PresenterWindowState.AutoHidden` state: clicking Minimize slides the dock upward into the top edge leaving a sleek bottom pull handle (`RevealHandleTab`); hovering over the handle for 100ms slides it down smoothly; leaving the dock collapses it after 450ms.
-- **Visual Hierarchy & Stop Presentation Redundancy Removal (`Views/PresenterDockWindow.xaml`, `Views/PresenterDockMenuWindow.xaml`)**:
-  - Replaced duplicate Stop button with a clean hierarchy: horizontal ellipsis (`...`) for More, minus icon (`&#xE921;`) for Auto-Hide, and X (`&#xE8BB;`) for primary Stop & Close with existing confirmation prompt.
-  - Wrapped Presenter Actions in `ScrollViewer` and clamped menu heights against monitor work area to eliminate clipping on compact displays.
-- **Automated Tests**:
-  - Added unit test cases for `AutoHidden` state transitions, `ShowWindow` restoration, and coordinator event propagation (518 automated tests passing).
+### Added (feat / presenter / annotations / overlay / win32 / hotkeys)
+- **Desktop Annotation Overlay — Surface A (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`, `DesktopAnnotationOverlayService.cs`, `IDesktopAnnotationOverlayService.cs`)**:
+  - Implemented real on-screen annotation overlay enabling presenters to draw directly over demonstrated application windows (VS Code, Chrome, etc.) and connected displays.
+  - Native Win32 layered transparent window (`WS_POPUP`, `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`).
+  - Dual Input Modes:
+    - **Pointer Mode**: Click-through (`WS_EX_TRANSPARENT`). Strokes stay visible on screen while all mouse, scroll, and keyboard events pass directly to the underlying application.
+    - **Draw Mode**: Removes `WS_EX_TRANSPARENT` to capture pen/pointer/mouse strokes. Returns `MA_NOACTIVATE` on `WM_MOUSEACTIVATE` so drawing never steals focus from the active app.
+    - `Esc` key and right-click immediately exit Draw mode back to Pointer mode.
+    - Registered global hotkey `Ctrl+Shift+A` (`HotkeyAction.ToggleAnnotationDrawMode`) to toggle Draw mode anytime without conflicting with `Ctrl+Shift+D` (Dock).
+  - High-Performance Vector Rendering:
+    - Anti-aliased GDI+ rendering (`SmoothingModeAntiAlias`) with premultiplied 32-bit ARGB DIBs (`PixelFormat32bppPARGB`) updated via `UpdateLayeredWindow`.
+    - Only redraws when strokes change or when the target window moves/resizes (zero per-frame render loops).
+  - Capture Exclusion (`WDA_EXCLUDEFROMCAPTURE`):
+    - Configured `SetWindowDisplayAffinity(hwnd, 0x00000011)` so Windows Graphics Capture excludes the desktop overlay from capture frames, eliminating double-drawn strokes while Presentation Output renders crisp vector annotations.
+  - Normalized Coordinate Synchronization:
+    - Stores all points normalized `(0.0 to 1.0)` relative to the active source's visible rectangle.
+    - Projects strokes with 1:1 precision on both Desktop Overlay (Surface A) and Presentation Output (Surface B).
+    - Lightweight 100ms tracking timer follows target window movements, resizes, minimizes, and restores; automatically hides overlay if the target window is minimized or closed.
+  - Z-Order Protection:
+    - `WM_NCHITTEST` intercepts points over SwitchDeck, Drawing Toolbar, and Music Player returning `HTTRANSPARENT`, guaranteeing presenter toolbars remain fully interactive even in Draw mode.
+
+### Fixed (fix / music / switchdeck / drawing / hotkeys)
+- **Phase 1 — Functional Bugs & UI Clipping**:
+  - **Music Player Unresponsiveness**: Resolved compiled bindings initialization order and caption region interference in `MusicPlayerWindow` so playlist toggle, minimize, and close controls respond immediately.
+  - **Drawing Toolbar Clear All Undoability**: Wired `ClearAll()` through `IAnnotationService` so clearing annotations records the prior state and can be restored with a single Undo.
+  - **Flyout Clipping**: Configured `ShouldConstrainToRootBounds="False"` on color palette and stroke presets flyouts in `AnnotationToolbarWindow` so they float outside toolbar boundaries into their own top-level HWND without clipping.
+  - **SwitchDeck Hover/Hide Oscillation**: Replaced erratic hover timers with an explicit state machine (`Visible` -> `Hidden` -> `Revealed`), eliminating auto-collapse races.
+- **Phase 2 — Fixed-Size Compact Music Player (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`)**:
+  - Locked player to a fixed 340x190 DIP size with disabled sizing borders.
+  - In-window playlist view with grouped default and user-created playlists and back navigation.
+  - Minimized state collapses to a 44x44 floating badge at 0.5 opacity with hover highlight, drag-to-move, and click-to-restore. Playback never interrupts or seeks during window state changes.
+- **Phase 3 — Minimal SwitchDeck Redesign (`Views/PresenterDockWindow.xaml`, `Views/PresenterDockWindow.xaml.cs`, `PresenterDockMenuWindow.xaml`)**:
+  - Streamlined primary dock row to essential controls (Status, Prev, Dropdown, Next, Pause, Blackout, Pen, Music, More `...`, Hide `-`, Close `X`).
+  - Organized More menu into 5 distinct groups (Source mode, Presentation, PowerPoint, Video, Display).
+  - Replaced full-width bottom pull handle with a discreet 50x5 DIP native layered Win32 HWND top-edge trigger (`PresenterDockTriggerWindow`) visible only when hidden.
+  - Dock stays revealed once revealed until the user manually clicks Hide (`-`).
+- **Phase 4 — Drawing Toolbar Polish (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**:
+  - Added intentional 4-dot drag grip handle at the top of the vertical toolbar.
+  - Replaced foot/shoe icon glyph `&#xE890;` with recognizable highlighter marker glyph `&#xE891;`.
+  - Added live preview indicator for selected stroke color and dynamic thickness preview circle.
+
+### Tested (test / automated / regression)
+- Added unit tests in `DesktopAnnotationOverlayTests.cs` (6 test cases), `PresenterDockServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs`. Total automated test suite passing: **529 tests (0 failures, 100% pass rate)**.
 
 ## [Unreleased — Modular Presenter Workspace & Live Annotations] - 2026-10-24
 
