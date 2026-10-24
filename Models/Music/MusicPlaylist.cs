@@ -13,6 +13,9 @@ public partial class MusicPlaylist : ObservableObject
     [ObservableProperty]
     private string _name = "New Playlist";
 
+    [ObservableProperty]
+    private bool _isDefault;
+
     public ObservableCollection<MusicTrack> Tracks { get; set; } = [];
 
     public TimeSpan TotalDuration => TimeSpan.FromTicks(Tracks.Sum(t => t.Duration.Ticks));

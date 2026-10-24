@@ -16,24 +16,29 @@ using WinRT.Interop;
 namespace SwitchCast.Views;
 
 /// <summary>
-/// Independent resizable floating WinUI 3 tool window hosting the background Music &amp; Playlists controller.
-/// Positioned by default in the lower-right corner of the presenter monitor.
+/// Independent fixed-size compact floating WinUI 3 tool window hosting the background Music &amp; Playlists controller.
+/// Positioned by default in the lower-right corner of the presenter monitor work area.
+/// Supports minimizing to a floating circular badge without interrupting playback.
 /// </summary>
 public sealed partial class MusicPlayerWindow : Window
 {
+    private const double FixedPlayerWidthDip = 340.0;
+    private const double FixedPlayerHeightDip = 190.0;
+    private const double BadgeSizeDip = 44.0;
+
     private static PointInt32? _lastSessionPosition;
-    private static SizeInt32? _lastSessionSize;
-    private static bool _isPlaylistExpanded = false;
 
     private AppWindow? _appWindow;
     private InputNonClientPointerSource? _nonClientPointerSource;
     private readonly SUBCLASSPROC _subclassProc;
     private bool _isClosed;
-    private bool _isMinimized;
+    private bool _isBadgeMode;
+    private Windows.Foundation.Point _badgePressPos;
+    private bool _badgeWasDragged;
 
     public MusicPlayerWindowViewModel ViewModel { get; }
     public IntPtr WindowHandle { get; private set; }
-    public bool IsMinimized => _isMinimized;
+    public bool IsMinimized => _isBadgeMode;
 
     public event EventHandler? Minimized;
     public event EventHandler? Restored;
@@ -64,26 +69,25 @@ public sealed partial class MusicPlayerWindow : Window
             if (_appWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.IsAlwaysOnTop = true;
-                presenter.IsResizable = true;
+                presenter.IsResizable = false;
                 presenter.IsMinimizable = true;
                 presenter.IsMaximizable = false;
                 presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
             }
 
             var style = GetWindowLongPtr(WindowHandle, GWL_STYLE);
-            // Allow WS_THICKFRAME so native window resizing works smoothly
-            SetWindowLongPtr(WindowHandle, GWL_STYLE, (IntPtr)((style.ToInt64() & ~WS_MAXIMIZEBOX) | WS_THICKFRAME));
+            // Remove WS_THICKFRAME and WS_MAXIMIZEBOX to completely lock resizing
+            SetWindowLongPtr(WindowHandle, GWL_STYLE, (IntPtr)(style.ToInt64() & ~WS_MAXIMIZEBOX & ~WS_THICKFRAME));
 
             var hMenu = GetSystemMenu(WindowHandle, false);
             if (hMenu != IntPtr.Zero)
             {
                 DeleteMenu(hMenu, SC_MAXIMIZE, MF_BYCOMMAND);
+                DeleteMenu(hMenu, SC_SIZE, MF_BYCOMMAND);
             }
 
             SetWindowSubclass(WindowHandle, _subclassProc, new UIntPtr(1006), IntPtr.Zero);
             _appWindow.Changed += OnAppWindowChanged;
-
-            PlaylistContainerGrid.Visibility = _isPlaylistExpanded ? Visibility.Visible : Visibility.Collapsed;
 
             ApplyWindowSizingAndPosition();
 
@@ -101,28 +105,59 @@ public sealed partial class MusicPlayerWindow : Window
 
     public void Minimize()
     {
-        if (_appWindow?.Presenter is OverlappedPresenter presenter)
+        if (_isBadgeMode || _isClosed || WindowHandle == IntPtr.Zero) return;
+
+        _isBadgeMode = true;
+
+        PlayerCardBorder.Visibility = Visibility.Collapsed;
+        BadgeBorder.Visibility = Visibility.Visible;
+
+        uint dpi = GetDpiForWindow(WindowHandle);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
+
+        int badgePx = (int)Math.Round(BadgeSizeDip * scale);
+        _appWindow?.Resize(new SizeInt32(badgePx, badgePx));
+
+        try
         {
-            presenter.Minimize();
+            _nonClientPointerSource?.SetRegionRects(NonClientRegionKind.Caption, Array.Empty<RectInt32>());
         }
-        else if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+        catch
         {
-            ShowWindow(WindowHandle, SW_MINIMIZE);
         }
+
+        Minimized?.Invoke(this, EventArgs.Empty);
     }
 
     public void Restore()
     {
-        if (_appWindow?.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.Restore();
-            Activate();
-        }
-        else if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
-        {
-            ShowWindow(WindowHandle, SW_RESTORE);
-            SetForegroundWindow(WindowHandle);
-        }
+        if (!_isBadgeMode || _isClosed || WindowHandle == IntPtr.Zero) return;
+
+        _isBadgeMode = false;
+
+        BadgeBorder.Visibility = Visibility.Collapsed;
+        PlayerCardBorder.Visibility = Visibility.Visible;
+
+        uint dpi = GetDpiForWindow(WindowHandle);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
+
+        int widthPx = (int)Math.Round(FixedPlayerWidthDip * scale);
+        int heightPx = (int)Math.Round(FixedPlayerHeightDip * scale);
+        _appWindow?.Resize(new SizeInt32(widthPx, heightPx));
+
+        EnsureWindowInWorkArea(widthPx, heightPx);
+        UpdateNonClientRegions();
+
+        Restored?.Invoke(this, EventArgs.Empty);
+        SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        Activate();
+    }
+
+    private void OnMinimizeClicked(object sender, RoutedEventArgs e)
+    {
+        Minimize();
     }
 
     private void OnCardLoaded(object sender, RoutedEventArgs e)
@@ -133,18 +168,11 @@ public sealed partial class MusicPlayerWindow : Window
     private void OnCardSizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateNonClientRegions();
-
-        // Auto-show/hide playlist if user resizes window vertically
-        if (e.NewSize.Height >= 260 && PlaylistContainerGrid.Visibility != Visibility.Visible)
-        {
-            PlaylistContainerGrid.Visibility = Visibility.Visible;
-            _isPlaylistExpanded = true;
-        }
     }
 
     private void UpdateNonClientRegions()
     {
-        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle) || _nonClientPointerSource is null)
+        if (_isClosed || _isBadgeMode || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle) || _nonClientPointerSource is null)
         {
             return;
         }
@@ -183,12 +211,8 @@ public sealed partial class MusicPlayerWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
-        // Default dimensions: Compact mini-player ~340x190 DIPs, or ~340x310 when playlist expanded
-        double defaultWidthDip = 340.0;
-        double defaultHeightDip = _isPlaylistExpanded ? 310.0 : 190.0;
-
-        int pixelWidth = _lastSessionSize?.Width ?? (int)Math.Round(defaultWidthDip * scale);
-        int pixelHeight = _lastSessionSize?.Height ?? (int)Math.Round(defaultHeightDip * scale);
+        int pixelWidth = (int)Math.Round(FixedPlayerWidthDip * scale);
+        int pixelHeight = (int)Math.Round(FixedPlayerHeightDip * scale);
 
         _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
@@ -218,19 +242,28 @@ public sealed partial class MusicPlayerWindow : Window
         }
     }
 
-    private void OnTogglePlaylistVisibilityClicked(object sender, RoutedEventArgs e)
+    private void EnsureWindowInWorkArea(int widthPx, int heightPx)
     {
-        _isPlaylistExpanded = !_isPlaylistExpanded;
-        PlaylistContainerGrid.Visibility = _isPlaylistExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (_appWindow is null || WindowHandle == IntPtr.Zero) return;
 
-        if (_appWindow is not null)
+        var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+
+        if (GetMonitorInfo(hMonitor, ref info))
         {
-            uint dpi = GetDpiForWindow(WindowHandle);
-            if (dpi == 0) dpi = 96;
-            double scale = dpi / 96.0;
+            var pos = _appWindow.Position;
+            int x = pos.X;
+            int y = pos.Y;
 
-            int targetHeight = _isPlaylistExpanded ? (int)Math.Round(310.0 * scale) : (int)Math.Round(190.0 * scale);
-            _appWindow.Resize(new SizeInt32(_appWindow.Size.Width, targetHeight));
+            if (x + widthPx > info.rcWork.Right) x = info.rcWork.Right - widthPx;
+            if (y + heightPx > info.rcWork.Bottom) y = info.rcWork.Bottom - heightPx;
+            if (x < info.rcWork.Left) x = info.rcWork.Left;
+            if (y < info.rcWork.Top) y = info.rcWork.Top;
+
+            if (x != pos.X || y != pos.Y)
+            {
+                _appWindow.Move(new PointInt32(x, y));
+            }
         }
     }
 
@@ -238,39 +271,18 @@ public sealed partial class MusicPlayerWindow : Window
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if (args.DidPositionChange && _appWindow is not null)
+        if (args.DidPositionChange && _appWindow is not null && !_isBadgeMode)
         {
             _lastSessionPosition = _appWindow.Position;
         }
 
-        if (args.DidSizeChange && _appWindow is not null)
-        {
-            _lastSessionSize = _appWindow.Size;
-        }
-
-        if (args.DidPresenterChange || args.DidSizeChange)
+        if (args.DidPresenterChange)
         {
             if (sender.Presenter is OverlappedPresenter presenter)
             {
                 if (presenter.State == OverlappedPresenterState.Maximized)
                 {
                     presenter.Restore();
-                }
-                else if (presenter.State == OverlappedPresenterState.Minimized)
-                {
-                    if (!_isMinimized)
-                    {
-                        _isMinimized = true;
-                        Minimized?.Invoke(this, EventArgs.Empty);
-                    }
-                }
-                else if (presenter.State == OverlappedPresenterState.Restored)
-                {
-                    if (_isMinimized)
-                    {
-                        _isMinimized = false;
-                        Restored?.Invoke(this, EventArgs.Empty);
-                    }
                 }
             }
         }
@@ -284,11 +296,69 @@ public sealed partial class MusicPlayerWindow : Window
         }
     }
 
-    private void OnTrackItemClick(object sender, ItemClickEventArgs e)
+    private void OnTrackClicked(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is MusicTrack track)
+        if (sender is FrameworkElement fe && fe.DataContext is MusicTrack track)
         {
             _ = ViewModel.PlayTrack(track);
+        }
+    }
+
+    private void OnDeletePlaylistClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is MusicPlaylist playlist)
+        {
+            _ = ViewModel.DeletePlaylist(playlist);
+        }
+    }
+
+    private void OnBadgePointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        BadgeBorder.Opacity = 1.0;
+    }
+
+    private void OnBadgePointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        BadgeBorder.Opacity = 0.5;
+    }
+
+    private void OnBadgePointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement el)
+        {
+            el.CapturePointer(e.Pointer);
+            _badgePressPos = e.GetCurrentPoint(null).Position;
+            _badgeWasDragged = false;
+        }
+    }
+
+    private void OnBadgePointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement el && el.PointerCaptures?.Count > 0)
+        {
+            var currentPos = e.GetCurrentPoint(null).Position;
+            double dx = currentPos.X - _badgePressPos.X;
+            double dy = currentPos.Y - _badgePressPos.Y;
+            if ((dx * dx + dy * dy) > 16.0)
+            {
+                _badgeWasDragged = true;
+                el.ReleasePointerCapture(e.Pointer);
+
+                ReleaseCapture();
+                SendMessage(WindowHandle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            }
+        }
+    }
+
+    private void OnBadgePointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is UIElement el)
+        {
+            el.ReleasePointerCapture(e.Pointer);
+            if (!_badgeWasDragged)
+            {
+                Restore();
+            }
         }
     }
 
@@ -297,8 +367,10 @@ public sealed partial class MusicPlayerWindow : Window
         _isClosed = true;
         if (_appWindow is not null)
         {
-            _lastSessionPosition = _appWindow.Position;
-            _lastSessionSize = _appWindow.Size;
+            if (!_isBadgeMode)
+            {
+                _lastSessionPosition = _appWindow.Position;
+            }
             _appWindow.Changed -= OnAppWindowChanged;
         }
 
@@ -326,10 +398,17 @@ public sealed partial class MusicPlayerWindow : Window
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
+            double targetWidth = _isBadgeMode ? BadgeSizeDip : FixedPlayerWidthDip;
+            double targetHeight = _isBadgeMode ? BadgeSizeDip : FixedPlayerHeightDip;
+
+            int pxW = (int)Math.Round(targetWidth * scale);
+            int pxH = (int)Math.Round(targetHeight * scale);
+
             var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-            // Minimum dimensions: 320 DIPs wide x 175 DIPs high (mini-player)
-            mmi.ptMinTrackSize.x = (int)Math.Round(320.0 * scale);
-            mmi.ptMinTrackSize.y = (int)Math.Round(175.0 * scale);
+            mmi.ptMinTrackSize.x = pxW;
+            mmi.ptMinTrackSize.y = pxH;
+            mmi.ptMaxTrackSize.x = pxW;
+            mmi.ptMaxTrackSize.y = pxH;
             Marshal.StructureToPtr(mmi, lParam, false);
             return IntPtr.Zero;
         }
@@ -376,10 +455,10 @@ public sealed partial class MusicPlayerWindow : Window
     private static extern bool IsWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    private static extern bool ReleaseCapture();
 
     [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     private delegate IntPtr SUBCLASSPROC(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
 
@@ -387,15 +466,17 @@ public sealed partial class MusicPlayerWindow : Window
     private const uint WS_MAXIMIZEBOX = 0x00010000;
     private const uint WS_THICKFRAME = 0x00040000;
     private const uint SC_MAXIMIZE = 0xF030;
+    private const uint SC_SIZE = 0xF000;
     private const uint MF_BYCOMMAND = 0x00000000;
+
+    private const uint WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 0x2;
 
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_SHOWWINDOW = 0x0040;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
-    private const int SW_MINIMIZE = 6;
-    private const int SW_RESTORE = 9;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT

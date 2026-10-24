@@ -6,6 +6,8 @@ using SwitchCast.Models.Presenter;
 using SwitchCast.Services.Music;
 using SwitchCast.Services.Presenter;
 
+using SwitchCast.Services.Media;
+
 namespace SwitchCast.ViewModels;
 
 /// <summary>
@@ -17,19 +19,30 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
     private readonly IBackgroundMusicService _musicService;
     private readonly IPresenterWindowCoordinator? _coordinator;
     private readonly IMusicPlayerWindowService? _windowService;
+    private readonly IMediaPickerService? _mediaPickerService;
     private DispatcherQueue? _dispatcherQueue;
     private bool _isScrubbing;
     private double _scrubbingPositionSeconds;
     private bool _disposed;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MainPlayerVisibility))]
+    [NotifyPropertyChangedFor(nameof(PlaylistVisibility))]
+    private bool _isPlaylistView;
+
+    public Microsoft.UI.Xaml.Visibility MainPlayerVisibility => IsPlaylistView ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
+    public Microsoft.UI.Xaml.Visibility PlaylistVisibility => IsPlaylistView ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
     public MusicPlayerWindowViewModel(
         IBackgroundMusicService musicService,
         IPresenterWindowCoordinator? coordinator = null,
-        IMusicPlayerWindowService? windowService = null)
+        IMusicPlayerWindowService? windowService = null,
+        IMediaPickerService? mediaPickerService = null)
     {
         _musicService = musicService ?? throw new ArgumentNullException(nameof(musicService));
         _coordinator = coordinator;
         _windowService = windowService;
+        _mediaPickerService = mediaPickerService;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
         _musicService.PlaybackStateChanged += OnPlaybackStateChanged;
@@ -139,6 +152,12 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<MusicPlaylist> Playlists => _musicService.Playlists;
 
+    public IEnumerable<MusicPlaylist> DefaultPlaylists =>
+        Playlists.Where(p => p.IsDefault || p.Name.Equals("Default Playlist", StringComparison.OrdinalIgnoreCase));
+
+    public IEnumerable<MusicPlaylist> UserPlaylists =>
+        Playlists.Where(p => !p.IsDefault && !p.Name.Equals("Default Playlist", StringComparison.OrdinalIgnoreCase));
+
     public MusicPlaylist? ActivePlaylist
     {
         get => _musicService.CurrentPlaylist;
@@ -152,6 +171,90 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
     }
 
     public IEnumerable<MusicTrack> ActivePlaylistTracks => _musicService.CurrentPlaylist?.Tracks ?? Enumerable.Empty<MusicTrack>();
+
+    [RelayCommand]
+    public void TogglePlaylistView()
+    {
+        IsPlaylistView = !IsPlaylistView;
+    }
+
+    [RelayCommand]
+    public void BackToPlayer()
+    {
+        IsPlaylistView = false;
+    }
+
+    [RelayCommand]
+    public async Task ImportAudio()
+    {
+        if (_mediaPickerService is null) return;
+        try
+        {
+            var files = await _mediaPickerService.PickAudioFilesAsync();
+            if (files is not null && files.Count > 0)
+            {
+                var target = ActivePlaylist ?? Playlists.FirstOrDefault();
+                if (target is null)
+                {
+                    target = _musicService.CreatePlaylist("Default Playlist");
+                }
+                await _musicService.AddTracksAsync(target.Id, files);
+                await _musicService.SavePlaylistsAsync();
+                NotifyPlaylistsUpdated();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MusicPlayer] Import error: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task CreateNewPlaylist()
+    {
+        try
+        {
+            int count = Playlists.Count + 1;
+            var newPl = _musicService.CreatePlaylist($"Playlist {count}");
+            ActivePlaylist = newPl;
+            await _musicService.SavePlaylistsAsync();
+            NotifyPlaylistsUpdated();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MusicPlayer] Create playlist error: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task DeletePlaylist(MusicPlaylist? playlist)
+    {
+        if (playlist is null) return;
+        if (playlist.IsDefault || playlist.Name.Equals("Default Playlist", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            _musicService.DeletePlaylist(playlist.Id);
+            await _musicService.SavePlaylistsAsync();
+            NotifyPlaylistsUpdated();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MusicPlayer] Delete playlist error: {ex.Message}");
+        }
+    }
+
+    private void NotifyPlaylistsUpdated()
+    {
+        OnPropertyChanged(nameof(Playlists));
+        OnPropertyChanged(nameof(DefaultPlaylists));
+        OnPropertyChanged(nameof(UserPlaylists));
+        OnPropertyChanged(nameof(ActivePlaylist));
+        OnPropertyChanged(nameof(ActivePlaylistTracks));
+    }
 
     [RelayCommand]
     public void TogglePlayPause()
@@ -275,6 +378,8 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(PlaylistName));
             OnPropertyChanged(nameof(Playlists));
+            OnPropertyChanged(nameof(DefaultPlaylists));
+            OnPropertyChanged(nameof(UserPlaylists));
             OnPropertyChanged(nameof(ActivePlaylist));
             OnPropertyChanged(nameof(ActivePlaylistTracks));
         });

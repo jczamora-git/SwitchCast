@@ -434,7 +434,8 @@ public sealed partial class BackgroundMusicService : ObservableObject, IBackgrou
                 var defaultPlaylist = new MusicPlaylist
                 {
                     Id = Guid.NewGuid().ToString("N"),
-                    Name = "Default Playlist"
+                    Name = "Default Playlist",
+                    IsDefault = true
                 };
                 _playlists.Add(defaultPlaylist);
                 CurrentPlaylist = defaultPlaylist;
@@ -772,6 +773,15 @@ public sealed partial class BackgroundMusicService : ObservableObject, IBackgrou
     public async Task PlayTrackAsync(MusicTrack track)
     {
         ArgumentNullException.ThrowIfNull(track);
+
+        if (CurrentPlaylist is null || !CurrentPlaylist.Tracks.Contains(track))
+        {
+            var owningPlaylist = _playlists.FirstOrDefault(p => p.Tracks.Contains(track));
+            if (owningPlaylist is not null)
+            {
+                SetActivePlaylist(owningPlaylist.Id);
+            }
+        }
 
         if (CurrentPlaylist is null)
         {

@@ -104,4 +104,63 @@ public class MusicPlayerWindowSyncTests
         // Authoritative music service must NOT be disposed
         _musicServiceMock.Verify(m => m.Dispose(), Times.Never);
     }
+
+    [Fact]
+    public void PlaylistGrouping_DistinguishesDefaultAndUserPlaylists()
+    {
+        var defaultPl = new MusicPlaylist { Name = "Default Playlist", IsDefault = true };
+        var customPl = new MusicPlaylist { Name = "Tech Talk Intro", IsDefault = false };
+        _musicServiceMock.SetupGet(m => m.Playlists).Returns(new List<MusicPlaylist> { defaultPl, customPl });
+
+        using var vm = CreateViewModel();
+
+        var defaults = vm.DefaultPlaylists.ToList();
+        var customs = vm.UserPlaylists.ToList();
+
+        Assert.Single(defaults);
+        Assert.Equal("Default Playlist", defaults[0].Name);
+
+        Assert.Single(customs);
+        Assert.Equal("Tech Talk Intro", customs[0].Name);
+    }
+
+    [Fact]
+    public void TogglePlaylistView_SwitchesViewsAndVisibility()
+    {
+        using var vm = CreateViewModel();
+
+        Assert.False(vm.IsPlaylistView);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.MainPlayerVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PlaylistVisibility);
+
+        vm.TogglePlaylistViewCommand.Execute(null);
+
+        Assert.True(vm.IsPlaylistView);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.MainPlayerVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PlaylistVisibility);
+
+        vm.BackToPlayerCommand.Execute(null);
+
+        Assert.False(vm.IsPlaylistView);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.MainPlayerVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PlaylistVisibility);
+    }
+
+    [Fact]
+    public async Task DeletePlaylist_DeletesUserPlaylistButPreservesDefault()
+    {
+        var defaultPl = new MusicPlaylist { Name = "Default Playlist", IsDefault = true };
+        var customPl = new MusicPlaylist { Id = "custom-1", Name = "User Playlist", IsDefault = false };
+
+        using var vm = CreateViewModel();
+
+        // Attempt to delete default playlist -> ignored
+        await vm.DeletePlaylist(defaultPl);
+        _musicServiceMock.Verify(m => m.DeletePlaylist(It.IsAny<string>()), Times.Never);
+
+        // Delete user playlist -> calls service
+        await vm.DeletePlaylist(customPl);
+        _musicServiceMock.Verify(m => m.DeletePlaylist("custom-1"), Times.Once);
+    }
 }
+
