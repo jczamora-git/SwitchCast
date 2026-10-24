@@ -103,7 +103,7 @@
                         ToolTipService.ToolTip="Drawing Color">
                     <Ellipse x:Name="ActiveColorIndicator" Width="16" Height="16" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1.5" />
                     <Button.Flyout>
-                        <Flyout Placement="RightEdgeAlignedTop">
+                        <Flyout Placement="RightEdgeAlignedTop" ShouldConstrainToRootBounds="False">
                             <StackPanel Spacing="6" Padding="4">
                                 <TextBlock Text="Color Palette" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <StackPanel Orientation="Horizontal" Spacing="4">
@@ -140,7 +140,7 @@
                         ToolTipService.ToolTip="Stroke Thickness">
                     <FontIcon Glyph="&#xE7B7;" FontSize="13" />
                     <Button.Flyout>
-                        <Flyout Placement="RightEdgeAlignedTop">
+                        <Flyout Placement="RightEdgeAlignedTop" ShouldConstrainToRootBounds="False">
                             <StackPanel Spacing="4" Padding="4" Width="140">
                                 <TextBlock Text="Stroke Width" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <MenuFlyoutItem Text="Fine (2px)" Click="OnThicknessFineClicked" />

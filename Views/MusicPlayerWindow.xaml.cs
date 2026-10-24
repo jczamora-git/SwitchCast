@@ -40,9 +40,10 @@ public sealed partial class MusicPlayerWindow : Window
 
     public MusicPlayerWindow()
     {
-        InitializeComponent();
-
         ViewModel = App.Current.Services.GetRequiredService<MusicPlayerWindowViewModel>();
+        InitializeComponent();
+        Bindings.Update();
+
         _subclassProc = WindowSubclassProc;
 
         Closed += OnWindowClosed;
@@ -157,9 +158,9 @@ public sealed partial class MusicPlayerWindow : Window
             var windowSize = _appWindow?.Size ?? new SizeInt32(0, 0);
             if (windowSize.Width <= 0 || windowSize.Height <= 0) return;
 
-            // Set top header row as caption drag region
-            var transform = HeaderRowGrid.TransformToVisual(null);
-            var headerBounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, HeaderRowGrid.ActualWidth, HeaderRowGrid.ActualHeight));
+            // Set top header drag title area as caption drag region
+            var transform = HeaderDragArea.TransformToVisual(null);
+            var headerBounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, HeaderDragArea.ActualWidth, HeaderDragArea.ActualHeight));
 
             var headerRect = new RectInt32(
                 (int)Math.Round(headerBounds.X * scale),

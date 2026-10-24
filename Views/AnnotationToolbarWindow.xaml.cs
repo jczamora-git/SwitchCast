@@ -37,9 +37,10 @@ public sealed partial class AnnotationToolbarWindow : Window
 
     public AnnotationToolbarWindow()
     {
-        InitializeComponent();
-
         ViewModel = App.Current.Services.GetRequiredService<AnnotationToolbarViewModel>();
+        InitializeComponent();
+        Bindings.Update();
+
         _subclassProc = WindowSubclassProc;
 
         Closed += OnWindowClosed;
@@ -173,9 +174,9 @@ public sealed partial class AnnotationToolbarWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
-        // Slim vertical toolbar dimensions: 44 DIPs wide x 386 DIPs high
-        int pixelWidth = (int)Math.Round(44.0 * scale);
-        int pixelHeight = (int)Math.Round(386.0 * scale);
+        // Slim vertical toolbar dimensions: 46 DIPs wide x 480 DIPs high
+        int pixelWidth = (int)Math.Round(46.0 * scale);
+        int pixelHeight = (int)Math.Round(480.0 * scale);
 
         _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
