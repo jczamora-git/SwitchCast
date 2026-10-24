@@ -17,41 +17,38 @@ using WinRT.Interop;
 namespace SwitchCast.Views;
 
 /// <summary>
-/// Minimal permanent floating presenter companion dock window designed for instant source switching and video playback control.
+/// Minimal permanent floating presenter companion dock window designed for instant source switching and live presentation control.
+/// Operates with an explicit state machine: Visible -> Hidden -> Revealed (hover over top-edge trigger).
+/// Once revealed, stays revealed until manually hidden.
 /// </summary>
 public sealed partial class PresenterDockWindow : Window
 {
+    private const double DockWidthDip = 480.0;
+    private const double DockHeightDip = 38.0;
+
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_SHOWWINDOW = 0x0040;
+    private const uint SWP_NOACTIVATE = 0x0010;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
-    private const int SW_MINIMIZE = 6;
+    private const int SW_HIDE = 0;
+    private const int SW_SHOWNOACTIVATE = 4;
     private const int SW_RESTORE = 9;
 
     private AppWindow? _appWindow;
     private InputNonClientPointerSource? _nonClientPointerSource;
     private PresenterDockMenuWindow? _activeMenuWindow;
+    private PresenterDockTriggerWindow? _triggerWindow;
     private long _lastMenuClosedTicks;
     private readonly SubclassProc _subclassProc;
     private bool _isClosed;
     private bool _isMinimized;
     private bool _isAutoHidden;
-    private bool _isRevealedOnHover;
-    private bool _isAnimating;
     private bool _hasUserPreferredPosition;
     private int _userPreferredX;
     private int _userPreferredY;
-    private int _normalVisibleY;
-
-    private DispatcherQueueTimer? _hoverTimer;
-    private DispatcherQueueTimer? _collapseTimer;
-    private DispatcherQueueTimer? _slideTimer;
-    private int _animStartY;
-    private int _animTargetY;
-    private int _animStep;
-    private const int AnimTotalSteps = 5;
 
     public PresenterDockWindow()
     {
@@ -66,6 +63,8 @@ public sealed partial class PresenterDockWindow : Window
         Closed += OnWindowClosed;
 
         InitializeAppWindow();
+
+        _triggerWindow = new PresenterDockTriggerWindow(OnTriggerHovered);
 
         DockCardBorder.Loaded += OnDockCardLoaded;
         DockCardBorder.SizeChanged += OnDockCardSizeChanged;
@@ -93,183 +92,90 @@ public sealed partial class PresenterDockWindow : Window
 
     public void Restore()
     {
-        if (_isMinimized)
-        {
-            if (_appWindow?.Presenter is OverlappedPresenter presenter)
-            {
-                presenter.Restore();
-                Activate();
-            }
-            else if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
-            {
-                ShowWindow(WindowHandle, SW_RESTORE);
-                SetForegroundWindow(WindowHandle);
-            }
-        }
-
         if (_isAutoHidden)
         {
             ExitAutoHide();
         }
         else
         {
+            if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+            {
+                ShowWindow(WindowHandle, SW_RESTORE);
+                SetForegroundWindow(WindowHandle);
+            }
             Activate();
         }
     }
 
     public void EnterAutoHide()
     {
-        if (_isClosed || _appWindow is null)
-        {
-            return;
-        }
+        if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero) return;
 
         CloseActiveMenu();
         _isAutoHidden = true;
-        _isRevealedOnHover = false;
-        SlideToY(GetHiddenY(), () =>
-        {
-            DockAutoHidden?.Invoke(this, EventArgs.Empty);
-        });
+        _isMinimized = true;
+
+        // Hide dock window
+        ShowWindow(WindowHandle, SW_HIDE);
+
+        // Position and show top-edge trigger window at presenter monitor work area top-center
+        ShowTriggerAtTopEdge();
+
+        Minimized?.Invoke(this, EventArgs.Empty);
+        DockAutoHidden?.Invoke(this, EventArgs.Empty);
     }
 
     public void ExitAutoHide()
     {
-        if (_isClosed || _appWindow is null)
-        {
-            return;
-        }
+        if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero) return;
 
         _isAutoHidden = false;
-        _isRevealedOnHover = false;
-        StopAutoHideTimers();
-        SlideToY(_normalVisibleY, () =>
+        _isMinimized = false;
+
+        // Hide trigger window
+        _triggerWindow?.Hide();
+
+        // Reveal dock window and stay revealed
+        ShowWindow(WindowHandle, SW_SHOWNOACTIVATE);
+        SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+        Restored?.Invoke(this, EventArgs.Empty);
+        DockRevealed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnTriggerHovered()
+    {
+        if (_isClosed) return;
+
+        DispatcherQueue.TryEnqueue(() =>
         {
-            DockRevealed?.Invoke(this, EventArgs.Empty);
+            if (_isAutoHidden)
+            {
+                ExitAutoHide();
+            }
         });
     }
 
-    private int GetHiddenY()
+    private void ShowTriggerAtTopEdge()
     {
-        if (_appWindow is null)
-        {
-            return 0;
-        }
+        if (_triggerWindow is null || WindowHandle == IntPtr.Zero) return;
+
+        uint dpi = GetDpiForWindow(WindowHandle);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
 
         var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        int workTop = 0;
+
         if (GetMonitorInfo(hMonitor, ref info))
         {
-            workTop = info.rcWork.Top;
+            int triggerW = (int)Math.Round(50.0 * scale);
+            int triggerH = (int)Math.Round(5.0 * scale);
+            int triggerX = info.rcWork.Left + ((info.rcWork.Right - info.rcWork.Left) - triggerW) / 2;
+            int triggerY = info.rcWork.Top;
+
+            _triggerWindow.Show(triggerX, triggerY, triggerW, triggerH);
         }
-
-        uint dpi = GetDpiForWindow(WindowHandle);
-        if (dpi == 0)
-        {
-            dpi = 96;
-        }
-        double scale = dpi / 96.0;
-        int handlePixelHeight = (int)Math.Round(12.0 * scale);
-        return workTop - (_appWindow.Size.Height - handlePixelHeight);
-    }
-
-    private void StartHoverTimer()
-    {
-        _hoverTimer?.Stop();
-        _hoverTimer = DispatcherQueue.CreateTimer();
-        _hoverTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _hoverTimer.IsRepeating = false;
-        _hoverTimer.Tick += (s, e) =>
-        {
-            _hoverTimer?.Stop();
-            _hoverTimer = null;
-            if (_isAutoHidden && !_isRevealedOnHover && !_isAnimating)
-            {
-                _isRevealedOnHover = true;
-                SlideToY(_normalVisibleY, null);
-            }
-        };
-        _hoverTimer.Start();
-    }
-
-    private void StartCollapseTimer()
-    {
-        _collapseTimer?.Stop();
-        _collapseTimer = DispatcherQueue.CreateTimer();
-        _collapseTimer.Interval = TimeSpan.FromMilliseconds(450);
-        _collapseTimer.IsRepeating = false;
-        _collapseTimer.Tick += (s, e) =>
-        {
-            _collapseTimer?.Stop();
-            _collapseTimer = null;
-            if (_isAutoHidden && _isRevealedOnHover && _activeMenuWindow is null && !_isAnimating)
-            {
-                _isRevealedOnHover = false;
-                SlideToY(GetHiddenY(), null);
-            }
-        };
-        _collapseTimer.Start();
-    }
-
-    private void StopAutoHideTimers()
-    {
-        _hoverTimer?.Stop();
-        _hoverTimer = null;
-        _collapseTimer?.Stop();
-        _collapseTimer = null;
-        _slideTimer?.Stop();
-        _slideTimer = null;
-        _isAnimating = false;
-    }
-
-    private void SlideToY(int targetY, Action? onCompleted)
-    {
-        if (_isClosed || _appWindow is null)
-        {
-            return;
-        }
-
-        _slideTimer?.Stop();
-        _animStartY = _appWindow.Position.Y;
-        _animTargetY = targetY;
-        _animStep = 0;
-        _isAnimating = true;
-
-        if (_animStartY == _animTargetY)
-        {
-            _isAnimating = false;
-            onCompleted?.Invoke();
-            return;
-        }
-
-        _slideTimer = DispatcherQueue.CreateTimer();
-        _slideTimer.Interval = TimeSpan.FromMilliseconds(20);
-        _slideTimer.Tick += (s, _) =>
-        {
-            if (_isClosed || _appWindow is null)
-            {
-                _slideTimer?.Stop();
-                _isAnimating = false;
-                return;
-            }
-
-            _animStep++;
-            double t = (double)_animStep / AnimTotalSteps;
-            double ease = 1.0 - Math.Pow(1.0 - t, 3);
-            int currentY = (int)Math.Round(_animStartY + (_animTargetY - _animStartY) * ease);
-
-            _appWindow.Move(new PointInt32(_appWindow.Position.X, currentY));
-
-            if (_animStep >= AnimTotalSteps)
-            {
-                _slideTimer?.Stop();
-                _appWindow.Move(new PointInt32(_appWindow.Position.X, _animTargetY));
-                _isAnimating = false;
-                onCompleted?.Invoke();
-            }
-        };
-        _slideTimer.Start();
     }
 
     /// <summary>
@@ -318,7 +224,7 @@ public sealed partial class PresenterDockWindow : Window
             _appWindow.Changed += OnAppWindowChanged;
             _appWindow.Closing += OnAppWindowClosing;
 
-            ApplyWindowSizingAndPosition(ViewModel.HasSecondaryRow, initialCenter: true);
+            ApplyWindowSizingAndPosition(initialCenter: true);
 
             SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
 
@@ -328,7 +234,6 @@ public sealed partial class PresenterDockWindow : Window
             }
             catch
             {
-                // NonClient pointer source fallback handled if not supported
             }
         }
     }
@@ -349,10 +254,6 @@ public sealed partial class PresenterDockWindow : Window
         }
     }
 
-    /// <summary>
-    /// Dynamically defines genuine native Windows caption drag regions for non-interactive areas
-    /// and ensures interactive controls receive normal client mouse input.
-    /// </summary>
     private void UpdateNonClientRegions()
     {
         if (_isClosed || _nonClientPointerSource is null || _appWindow is null || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
@@ -379,7 +280,7 @@ public sealed partial class PresenterDockWindow : Window
                 NonClientRegionKind.Caption,
                 [new RectInt32(0, 0, windowWidth, windowHeight)]);
 
-            // 2. Discover all interactive elements and set them as Passthrough (interactive client regions)
+            // 2. Discover all interactive elements and set them as Passthrough
             var passthroughRects = new List<RectInt32>();
             CollectInteractiveRects(DockCardBorder, passthroughRects, scale);
 
@@ -392,7 +293,6 @@ public sealed partial class PresenterDockWindow : Window
         }
         catch
         {
-            // Defensive handling for non-client pointer configuration
         }
     }
 
@@ -423,7 +323,6 @@ public sealed partial class PresenterDockWindow : Window
                     }
                     catch
                     {
-                        // Ignore visual transform issues on unattached nodes
                     }
                 }
                 else
@@ -441,43 +340,10 @@ public sealed partial class PresenterDockWindow : Window
                element is Slider ||
                element is TextBox ||
                element is ToggleSwitch ||
-               element is ListViewItem ||
-               element.Name == "RevealHandleTab";
+               element is ListViewItem;
     }
 
-    private void OnRevealHandlePointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isAutoHidden || _isRevealedOnHover || _isAnimating)
-        {
-            return;
-        }
-
-        StartHoverTimer();
-    }
-
-    private void OnDockPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (_isAutoHidden)
-        {
-            _collapseTimer?.Stop();
-            _collapseTimer = null;
-
-            if (!_isRevealedOnHover && !_isAnimating)
-            {
-                StartHoverTimer();
-            }
-        }
-    }
-
-    private void OnDockPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (_isAutoHidden && _isRevealedOnHover && _activeMenuWindow is null && !_isAnimating)
-        {
-            StartCollapseTimer();
-        }
-    }
-
-    private void ApplyWindowSizingAndPosition(bool isVideoActive, bool initialCenter = false)
+    private void ApplyWindowSizingAndPosition(bool initialCenter = false)
     {
         CloseActiveMenu();
 
@@ -489,20 +355,11 @@ public sealed partial class PresenterDockWindow : Window
         try
         {
             uint dpi = GetDpiForWindow(WindowHandle);
-            if (dpi == 0)
-            {
-                dpi = 96;
-            }
-
+            if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
-            // Baseline width: 760 DIPs (comfortable single row with drawing, music & window controls).
-            // Height: 54 DIPs for standard sources, 88 DIPs when secondary controls row (PowerPoint / Video) is active.
-            double widthDip = 760.0;
-            double heightDip = isVideoActive ? 88.0 : 54.0;
-
-            int pixelWidth = (int)Math.Round(widthDip * scale);
-            int pixelHeight = (int)Math.Round(heightDip * scale);
+            int pixelWidth = (int)Math.Round(DockWidthDip * scale);
+            int pixelHeight = (int)Math.Round(DockHeightDip * scale);
 
             _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
@@ -516,7 +373,7 @@ public sealed partial class PresenterDockWindow : Window
                 var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
                 if (GetMonitorInfo(hMonitor, ref info) && IsPositionInsideWorkArea(_userPreferredX, _userPreferredY, pixelWidth, pixelHeight, info.rcWork))
                 {
-                    _appWindow.Move(new PointInt32(_userPreferredX, _isAutoHidden ? GetHiddenY() : _userPreferredY));
+                    _appWindow.Move(new PointInt32(_userPreferredX, _userPreferredY));
                 }
                 else
                 {
@@ -537,10 +394,7 @@ public sealed partial class PresenterDockWindow : Window
 
     private void CenterDockOnTopWorkArea(int pixelWidth)
     {
-        if (_appWindow is null)
-        {
-            return;
-        }
+        if (_appWindow is null) return;
 
         var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
@@ -548,78 +402,50 @@ public sealed partial class PresenterDockWindow : Window
         if (GetMonitorInfo(hMonitor, ref info))
         {
             int workWidth = info.rcWork.Right - info.rcWork.Left;
-            int targetX = info.rcWork.Left + (workWidth - pixelWidth) / 2;
+            int x = info.rcWork.Left + (workWidth - pixelWidth) / 2;
 
             uint dpi = GetDpiForWindow(WindowHandle);
-            if (dpi == 0)
-            {
-                dpi = 96;
-            }
+            if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
-            int targetY = info.rcWork.Top + (int)Math.Round(12.0 * scale);
+            int y = info.rcWork.Top + (int)Math.Round(8.0 * scale);
 
-            _normalVisibleY = targetY;
+            _userPreferredX = x;
+            _userPreferredY = y;
+            _hasUserPreferredPosition = true;
 
-            if (_hasUserPreferredPosition && IsPositionInsideWorkArea(_userPreferredX, _userPreferredY, pixelWidth, _appWindow.Size.Height, info.rcWork))
-            {
-                targetX = _userPreferredX;
-                targetY = _userPreferredY;
-                _normalVisibleY = targetY;
-            }
-
-            int finalY = _isAutoHidden ? GetHiddenY() : targetY;
-            _appWindow.Move(new PointInt32(targetX, finalY));
+            _appWindow.Move(new PointInt32(x, y));
         }
     }
 
-    private static bool IsPositionInsideWorkArea(int x, int y, int width, int height, RECT rcWork)
+    private static bool IsPositionInsideWorkArea(int x, int y, int width, int height, RECT workArea)
     {
-        return x >= rcWork.Left - 50 &&
-               x + width <= rcWork.Right + 50 &&
-               y >= rcWork.Top &&
-               y + height <= rcWork.Bottom + 50;
-    }
-
-    private void OnTimelineSliderPointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Slider slider)
-        {
-            ViewModel.CompleteScrubbing(slider.Value);
-        }
+        return x >= workArea.Left &&
+               (x + width) <= workArea.Right &&
+               y >= workArea.Top &&
+               (y + height) <= workArea.Bottom;
     }
 
     private void OnSourceSelectorClicked(object sender, RoutedEventArgs e)
     {
-        ToggleMenu(PresenterDockMenuType.QueuedSources, sender as FrameworkElement);
+        ToggleMenuWindow(PresenterDockMenuType.QueuedSources, ExpandedSourceButton);
     }
 
     private void OnModeSelectorClicked(object sender, RoutedEventArgs e)
     {
-        ToggleMenu(PresenterDockMenuType.SwitchMode, sender as FrameworkElement);
+        ToggleMenuWindow(PresenterDockMenuType.SwitchMode, ExpandedSourceButton);
     }
 
     private void OnMoreOptionsClicked(object sender, RoutedEventArgs e)
     {
-        ToggleMenu(PresenterDockMenuType.MoreOptions, sender as FrameworkElement);
+        ToggleMenuWindow(PresenterDockMenuType.MoreOptions, ExpandedMoreButton);
     }
 
-    private void OnMusicClicked(object sender, RoutedEventArgs e)
+    private void ToggleMenuWindow(PresenterDockMenuType type, FrameworkElement anchor)
     {
-        ToggleMenu(PresenterDockMenuType.Music, sender as FrameworkElement);
-    }
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-    private void ToggleMenu(PresenterDockMenuType type, FrameworkElement? anchor)
-    {
-        if (anchor is null)
+        if (DateTime.UtcNow.Ticks - _lastMenuClosedTicks < TimeSpan.FromMilliseconds(200).Ticks)
         {
-            return;
-        }
-
-        long now = DateTime.UtcNow.Ticks;
-        if (now - _lastMenuClosedTicks < TimeSpan.FromMilliseconds(200).Ticks &&
-            _activeMenuWindow?.CurrentMenuType == type)
-        {
-            CloseActiveMenu();
             return;
         }
 
@@ -633,9 +459,6 @@ public sealed partial class PresenterDockWindow : Window
             }
         }
 
-        _collapseTimer?.Stop();
-        _collapseTimer = null;
-
         var menu = new PresenterDockMenuWindow(ViewModel);
         _activeMenuWindow = menu;
         menu.Closed += (s, _) =>
@@ -644,11 +467,6 @@ public sealed partial class PresenterDockWindow : Window
             if (ReferenceEquals(_activeMenuWindow, s))
             {
                 _activeMenuWindow = null;
-            }
-
-            if (_isAutoHidden && _isRevealedOnHover)
-            {
-                StartCollapseTimer();
             }
         };
 
@@ -663,89 +481,34 @@ public sealed partial class PresenterDockWindow : Window
             _activeMenuWindow = null;
             _lastMenuClosedTicks = DateTime.UtcNow.Ticks;
             menu.CloseMenu();
-
-            if (_isAutoHidden && _isRevealedOnHover)
-            {
-                StartCollapseTimer();
-            }
         }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
-        {
-            return;
-        }
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if (e.PropertyName == nameof(PresenterDockViewModel.HasSecondaryRow) ||
-            e.PropertyName == nameof(PresenterDockViewModel.IsActiveSourcePowerPoint) ||
-            e.PropertyName == nameof(PresenterDockViewModel.IsActiveSourceVideo) ||
-            e.PropertyName == nameof(PresenterDockViewModel.PowerPointRowVisibility) ||
-            e.PropertyName == nameof(PresenterDockViewModel.VideoPlaybackRowVisibility))
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
-                {
-                    return;
-                }
-
-                try
-                {
-                    Bindings.Update();
-                    ApplyWindowSizingAndPosition(ViewModel.HasSecondaryRow, initialCenter: false);
-                }
-                catch (Exception ex)
-                {
-                    Services.Diagnostics.SwitchCastDiagnostics.LogException(
-                        nameof(PresenterDockWindow),
-                        nameof(OnViewModelPropertyChanged),
-                        ex);
-                }
-            });
-        }
+        // Note: No layout resize on active source changes; dock dimensions are stable
     }
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
-        {
-            return;
-        }
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if (args.DidPositionChange && !_isAutoHidden && !_isAnimating)
+        if (args.DidPositionChange && _appWindow is not null && !_isAutoHidden)
         {
-            _userPreferredX = sender.Position.X;
-            _userPreferredY = sender.Position.Y;
-            _normalVisibleY = _userPreferredY;
+            _userPreferredX = _appWindow.Position.X;
+            _userPreferredY = _appWindow.Position.Y;
             _hasUserPreferredPosition = true;
         }
 
-        if (args.DidPresenterChange || args.DidSizeChange)
+        if (args.DidPresenterChange)
         {
             if (sender.Presenter is OverlappedPresenter presenter)
             {
                 if (presenter.State == OverlappedPresenterState.Maximized)
                 {
                     presenter.Restore();
-                    ApplyWindowSizingAndPosition(ViewModel.HasSecondaryRow, initialCenter: false);
-                }
-                else if (presenter.State == OverlappedPresenterState.Minimized)
-                {
-                    if (!_isMinimized)
-                    {
-                        _isMinimized = true;
-                        Minimized?.Invoke(this, EventArgs.Empty);
-                    }
-                }
-                else if (presenter.State == OverlappedPresenterState.Restored)
-                {
-                    if (_isMinimized)
-                    {
-                        _isMinimized = false;
-                        Restored?.Invoke(this, EventArgs.Empty);
-                    }
                 }
             }
         }
@@ -753,71 +516,58 @@ public sealed partial class PresenterDockWindow : Window
 
     private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        Services.Diagnostics.SwitchCastDiagnostics.LogInfo(
-            nameof(PresenterDockWindow),
-            $"Closing event received | HWND=0x{WindowHandle:X} | PID={Environment.ProcessId} | Programmatic={IsClosingProgrammatically} | HasActivePresentation={ViewModel.HasActivePresentation}");
+        args.Cancel = true;
 
         if (IsClosingProgrammatically)
         {
+            args.Cancel = false;
             return;
         }
 
-        var lifecycle = App.Current.Services.GetService<Services.IApplicationLifecycleService>();
-        if (lifecycle is not null && (lifecycle.IsShuttingDown || lifecycle.IsShutdownApproved))
+        bool confirmed = await ShowCloseConfirmationDialogAsync();
+        if (confirmed)
         {
-            return;
-        }
-
-        if (ViewModel.HasActivePresentation)
-        {
-            args.Cancel = true;
-            await ViewModel.CloseDockCommand.ExecuteAsync(null);
+            IsClosingProgrammatically = true;
+            ViewModel.StopPresentationCommand.Execute(null);
         }
     }
 
     private async Task<bool> ShowCloseConfirmationDialogAsync()
     {
-        try
+        if (_isClosed || Content is null || Content.XamlRoot is null) return false;
+
+        var dialog = new ContentDialog
         {
-            return await PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle);
-        }
-        catch (Exception ex)
-        {
-            Services.Diagnostics.SwitchCastDiagnostics.LogException(nameof(PresenterDockWindow), nameof(ShowCloseConfirmationDialogAsync), ex);
-            return false;
-        }
+            Title = "Stop Presentation?",
+            Content = "Are you sure you want to stop the live presentation and close SwitchDeck?",
+            PrimaryButtonText = "Stop & Close",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        return result == ContentDialogResult.Primary;
     }
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
 
-        Services.Diagnostics.SwitchCastDiagnostics.LogInfo(
-            nameof(PresenterDockWindow),
-            $"Closed | HWND=0x{WindowHandle:X} | PID={Environment.ProcessId}");
+        _triggerWindow?.Dispose();
+        _triggerWindow = null;
 
-        StopAutoHideTimers();
         CloseActiveMenu();
-
-        DockCardBorder.Loaded -= OnDockCardLoaded;
-        DockCardBorder.SizeChanged -= OnDockCardSizeChanged;
 
         if (_appWindow is not null)
         {
             _appWindow.Changed -= OnAppWindowChanged;
             _appWindow.Closing -= OnAppWindowClosing;
-            _appWindow = null;
         }
 
-        _nonClientPointerSource = null;
-
-        if (WindowHandle != IntPtr.Zero)
+        if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
         {
-            if (IsWindow(WindowHandle))
-            {
-                RemoveWindowSubclass(WindowHandle, _subclassProc, new UIntPtr(1001));
-            }
-            WindowHandle = IntPtr.Zero;
+            RemoveWindowSubclass(WindowHandle, _subclassProc, new UIntPtr(1001));
         }
 
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -827,64 +577,83 @@ public sealed partial class PresenterDockWindow : Window
     private IntPtr DockSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
     {
         const uint WM_NCLBUTTONDBLCLK = 0x00A3;
-        const uint WM_SYSCOMMAND = 0x0112;
         const uint WM_GETMINMAXINFO = 0x0024;
-        const int HTCAPTION = 2;
 
-        switch (uMsg)
+        if (uMsg == WM_NCLBUTTONDBLCLK)
         {
-            case WM_NCLBUTTONDBLCLK:
-                if ((int)wParam == HTCAPTION)
-                {
-                    // Block caption double-click from maximizing or resizing the floating dock
-                    return IntPtr.Zero;
-                }
-                break;
+            return IntPtr.Zero;
+        }
 
-            case WM_SYSCOMMAND:
-                uint cmd = (uint)(wParam.ToInt64() & 0xFFF0);
-                if (cmd == SC_MAXIMIZE)
-                {
-                    // Block maximize system command
-                    return IntPtr.Zero;
-                }
-                break;
+        if (uMsg == WM_GETMINMAXINFO)
+        {
+            uint dpi = GetDpiForWindow(hWnd);
+            if (dpi == 0) dpi = 96;
+            double scale = dpi / 96.0;
 
-            case WM_GETMINMAXINFO:
-                var result = DefSubclassProc(hWnd, uMsg, wParam, lParam);
-                if (lParam != IntPtr.Zero)
-                {
-                    try
-                    {
-                        var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-                        uint dpi = GetDpiForWindow(hWnd);
-                        if (dpi == 0) dpi = 96;
-                        double scale = dpi / 96.0;
-                        double widthDip = 680.0;
-                        double heightDip = ViewModel.HasSecondaryRow ? 86.0 : 52.0;
-                        int pixelWidth = (int)Math.Round(widthDip * scale);
-                        int pixelHeight = (int)Math.Round(heightDip * scale);
+            int pxW = (int)Math.Round(DockWidthDip * scale);
+            int pxH = (int)Math.Round(DockHeightDip * scale);
 
-                        mmi.ptMaxTrackSize.X = pixelWidth;
-                        mmi.ptMaxTrackSize.Y = pixelHeight;
-                        mmi.ptMaxSize.X = pixelWidth;
-                        mmi.ptMaxSize.Y = pixelHeight;
-                        Marshal.StructureToPtr(mmi, lParam, false);
-                    }
-                    catch
-                    {
-                        // Ignore marshaling errors
-                    }
-                }
-                return result;
+            var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            mmi.ptMinTrackSize.x = pxW;
+            mmi.ptMinTrackSize.y = pxH;
+            mmi.ptMaxTrackSize.x = pxW;
+            mmi.ptMaxTrackSize.y = pxH;
+            Marshal.StructureToPtr(mmi, lParam, false);
+            return IntPtr.Zero;
         }
 
         return DefSubclassProc(hWnd, uMsg, wParam, lParam);
     }
 
+    #region Win32 P/Invoke
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool DeleteMenu(IntPtr hMenu, uint uPosition, uint uFlags);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass, IntPtr dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    private delegate IntPtr SubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
+
     private const int GWL_STYLE = -16;
-    private const long WS_MAXIMIZEBOX = 0x00010000L;
-    private const long WS_THICKFRAME = 0x00040000L;
+    private const uint WS_MAXIMIZEBOX = 0x00010000;
+    private const uint WS_THICKFRAME = 0x00040000;
     private const uint SC_MAXIMIZE = 0xF030;
     private const uint SC_SIZE = 0xF000;
     private const uint MF_BYCOMMAND = 0x00000000;
@@ -892,8 +661,8 @@ public sealed partial class PresenterDockWindow : Window
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
     {
-        public int X;
-        public int Y;
+        public int x;
+        public int y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -915,57 +684,14 @@ public sealed partial class PresenterDockWindow : Window
         public int Bottom;
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    [StructLayout(LayoutKind.Sequential)]
     private struct MONITORINFO
     {
         public int cbSize;
         public RECT rcMonitor;
         public RECT rcWork;
-        public int dwFlags;
+        public uint dwFlags;
     }
 
-    [DllImport("comctl32.dll", SetLastError = true)]
-    private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass, IntPtr dwRefData);
-
-    [DllImport("comctl32.dll", SetLastError = true)]
-    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass);
-
-    [DllImport("comctl32.dll", SetLastError = true)]
-    private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
-
-    private delegate IntPtr SubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
-
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
-
-    [DllImport("user32.dll")]
-    private static extern bool DeleteMenu(IntPtr hMenu, uint uPosition, uint uFlags);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
+    #endregion
 }

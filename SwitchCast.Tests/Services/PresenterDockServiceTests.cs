@@ -41,4 +41,30 @@ public class PresenterDockServiceTests
         mockDockService.Object.CloseDock();
         Assert.True(closedFired);
     }
+
+    [Fact]
+    public void DockAutoHidden_RaisesDockAutoHiddenEvent()
+    {
+        var mockDockService = new Mock<IPresenterDockService>();
+        bool hiddenFired = false;
+        mockDockService.Object.DockAutoHidden += (s, e) => hiddenFired = true;
+
+        mockDockService.Setup(d => d.MinimizeDock()).Raises(d => d.DockAutoHidden += null, EventArgs.Empty);
+
+        mockDockService.Object.MinimizeDock();
+        Assert.True(hiddenFired);
+    }
+
+    [Fact]
+    public void DockRevealed_RaisesDockRevealedEvent()
+    {
+        var mockDockService = new Mock<IPresenterDockService>();
+        bool revealedFired = false;
+        mockDockService.Object.DockRevealed += (s, e) => revealedFired = true;
+
+        mockDockService.Setup(d => d.RestoreDock()).Raises(d => d.DockRevealed += null, EventArgs.Empty);
+
+        mockDockService.Object.RestoreDock();
+        Assert.True(revealedFired);
+    }
 }

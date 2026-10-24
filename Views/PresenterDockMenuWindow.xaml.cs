@@ -141,12 +141,17 @@ public sealed partial class PresenterDockMenuWindow : Window
             case PresenterDockMenuType.MoreOptions:
             default:
                 MoreMenuPanel.Visibility = Visibility.Visible;
-                VideoAudioPanel.Visibility = _viewModel.IsActiveSourceVideo ? Visibility.Visible : Visibility.Collapsed;
-                AudioDivider.Visibility = _viewModel.IsActiveSourceVideo ? Visibility.Visible : Visibility.Collapsed;
+                CheckMoreActiveAndLive.Visibility = _viewModel.IsModeActiveAndLive ? Visibility.Visible : Visibility.Collapsed;
+                CheckMoreActiveOnly.Visibility = _viewModel.IsModeActiveOnly ? Visibility.Visible : Visibility.Collapsed;
+                CheckMoreLiveOnly.Visibility = _viewModel.IsModeLiveOnly ? Visibility.Visible : Visibility.Collapsed;
 
-                desiredWidthDip = 230.0;
-                double baseHeight = 250.0;
+                desiredWidthDip = 260.0;
+                double baseHeight = 320.0;
                 if (_viewModel.IsActiveSourceVideo)
+                {
+                    baseHeight += 120.0;
+                }
+                if (_viewModel.PowerPointRowVisibility == Visibility.Visible)
                 {
                     baseHeight += 60.0;
                 }

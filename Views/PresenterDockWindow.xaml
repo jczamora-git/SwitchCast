@@ -8,7 +8,7 @@
     mc:Ignorable="d"
     Title="SwitchCast Presenter Dock">
 
-    <!-- Floating Dock Surface with rounded border -->
+    <!-- Floating Minimal Dock Surface with rounded border -->
     <Grid Background="Transparent">
         <Grid.Resources>
             <!-- Minimal Chromeless Button Style for Presenter Dock -->
@@ -16,7 +16,7 @@
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderBrush" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Padding" Value="4,4" />
+                <Setter Property="Padding" Value="4" />
                 <Setter Property="MinWidth" Value="26" />
                 <Setter Property="MinHeight" Value="26" />
                 <Setter Property="HorizontalAlignment" Value="Center" />
@@ -24,14 +24,17 @@
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
 
-            <Style x:Key="DockSubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource DockIconButtonStyle}" />
+            <!-- Close (X) button with subtle red hover -->
+            <Style x:Key="DockCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DockIconButtonStyle}">
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
 
             <!-- Compact Badge Dropdown Button -->
             <Style x:Key="DockBadgeButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Padding" Value="5,2" />
+                <Setter Property="Padding" Value="6,2" />
                 <Setter Property="MinHeight" Value="24" />
                 <Setter Property="CornerRadius" Value="4" />
                 <Setter Property="VerticalAlignment" Value="Center" />
@@ -43,334 +46,154 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
-                Padding="6,4,6,2"
+                Padding="6,4"
                 Margin="0"
-                PointerEntered="OnDockPointerEntered"
-                PointerExited="OnDockPointerExited">
-            
-            <StackPanel Spacing="2" VerticalAlignment="Center">
-                <!-- ========================================================= -->
-                <!-- PRIMARY TOOLBAR ROW                                       -->
-                <!-- ========================================================= -->
-                <Grid x:Name="PrimaryToolbarGrid" ColumnSpacing="4" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <!-- Status Badge Pill (Col 0) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Source Navigation (Prev, Dropdown, Next) (Col 1) -->
-                        <ColumnDefinition Width="*" />
-                        <!-- Mode Selector (A+L / A / L) (Col 2) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Subtle Divider (Col 3) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Live Action Controls (Col 4) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Subtle Divider (Col 5) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- More Actions (Col 6) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Subtle Divider (Col 7) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Window Controls (Minimize / Auto-Hide, Close) (Col 8) -->
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
 
-                    <!-- Status Badge Pill -->
-                    <Border Grid.Column="0"
-                            Padding="6,2"
-                            CornerRadius="6"
-                            VerticalAlignment="Center"
-                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                            ToolTipService.ToolTip="Presentation Live Status">
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.StatusDisplayText, Mode=OneWay}"
-                                       FontSize="10"
-                                       FontWeight="Bold"
-                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
+            <!-- ========================================================= -->
+            <!-- PRIMARY MINIMAL TOOLBAR ROW                               -->
+            <!-- ========================================================= -->
+            <Grid x:Name="PrimaryToolbarGrid" ColumnSpacing="4" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <!-- Status Badge Pill (Col 0) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- Source Navigation (Prev, Dropdown, Next) (Col 1) -->
+                    <ColumnDefinition Width="*" />
+                    <!-- Subtle Divider (Col 2) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- Live Action Controls (Pause, Blackout, Pen, Music) (Col 3) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- Subtle Divider (Col 4) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- More, Hide, Close (Col 5) -->
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-                    <!-- Source Navigation & Active Source Dropdown -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                        <!-- Previous Source -->
-                        <Button Command="{x:Bind ViewModel.PreviousSourceCommand}"
-                                IsEnabled="{x:Bind ViewModel.CanSwitchSources, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Previous Source (Ctrl+Shift+Left)">
-                            <FontIcon Glyph="&#xE76B;" FontSize="11" />
-                        </Button>
-
-                        <!-- Active Source Button (Opens External Dropdown Menu) -->
-                        <Button x:Name="ExpandedSourceButton"
-                                Click="OnSourceSelectorClicked"
-                                Style="{StaticResource DockBadgeButtonStyle}"
-                                MaxWidth="180"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.SourceFullTooltip, Mode=OneWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <FontIcon Glyph="{x:Bind ViewModel.ActiveSourceGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                                <TextBlock Text="{x:Bind ViewModel.ActiveSourceTitle, Mode=OneWay}"
-                                           FontSize="11"
-                                           FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap"
-                                           MaxLines="1"
-                                           MaxWidth="135"
-                                           VerticalAlignment="Center" />
-                                <FontIcon Glyph="&#xE70D;" FontSize="9" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="2,0,0,0" />
-                            </StackPanel>
-                        </Button>
-
-                        <!-- Next Source -->
-                        <Button Command="{x:Bind ViewModel.NextSourceCommand}"
-                                IsEnabled="{x:Bind ViewModel.CanSwitchSources, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Next Source (Ctrl+Shift+Right)">
-                            <FontIcon Glyph="&#xE76C;" FontSize="11" />
-                        </Button>
+                <!-- Status Badge Pill -->
+                <Border Grid.Column="0"
+                        Padding="6,2"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        ToolTipService.ToolTip="Presentation Live Status">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.StatusDisplayText, Mode=OneWay}"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                   VerticalAlignment="Center" />
                     </StackPanel>
+                </Border>
 
-                    <!-- Switching Mode Selector (A+L / A / L) (Opens External Dropdown Menu) -->
-                    <Button x:Name="ExpandedModeButton"
-                            Grid.Column="2"
-                            Click="OnModeSelectorClicked"
+                <!-- Source Navigation & Active Source Dropdown -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <!-- Previous Source -->
+                    <Button Command="{x:Bind ViewModel.PreviousSourceCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanSwitchSources, Mode=OneWay}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Previous Source (Ctrl+Shift+Left)">
+                        <FontIcon Glyph="&#xE76B;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+
+                    <!-- Active Source Button (Opens External Dropdown Menu) -->
+                    <Button x:Name="ExpandedSourceButton"
+                            Click="OnSourceSelectorClicked"
                             Style="{StaticResource DockBadgeButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.SwitchModeTooltip, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.SwitchModeBadge, Mode=OneWay}"
-                                       FontSize="10"
-                                       FontWeight="Bold"
-                                       Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                            MaxWidth="170"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.SourceFullTooltip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <FontIcon Glyph="{x:Bind ViewModel.ActiveSourceGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.ActiveSourceTitle, Mode=OneWay}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap"
+                                       MaxLines="1"
+                                       MaxWidth="125"
                                        VerticalAlignment="Center" />
-                            <FontIcon Glyph="&#xE70D;" FontSize="8" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="9" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="2,0,0,0" />
                         </StackPanel>
                     </Button>
 
-                    <!-- Subtle Divider -->
-                    <Rectangle Grid.Column="3" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+                    <!-- Next Source -->
+                    <Button Command="{x:Bind ViewModel.NextSourceCommand}"
+                            IsEnabled="{x:Bind ViewModel.CanSwitchSources, Mode=OneWay}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Next Source (Ctrl+Shift+Right)">
+                        <FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
+                </StackPanel>
 
-                    <!-- Live Action Controls (Stop button removed; primary Stop & Close is Window Close) -->
-                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                        <!-- Video Mute / Unmute (Visible in primary row when video is active) -->
-                        <Button Command="{x:Bind ViewModel.ToggleMediaMuteCommand}"
-                                Visibility="{x:Bind views:PresenterDockWindow.BoolToVis(ViewModel.IsActiveSourceVideo), Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.MediaMuteButtonTooltip, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.MediaMuteButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Button>
+                <!-- Subtle Divider -->
+                <Rectangle Grid.Column="2" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
-                        <!-- Pause / Resume Presentation -->
-                        <Button Command="{x:Bind ViewModel.TogglePauseCommand}"
-                                IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Pause / Resume Live Presentation (Ctrl+Shift+P)">
-                            <FontIcon Glyph="{x:Bind ViewModel.PauseButtonGlyph, Mode=OneWay}" FontSize="11" />
-                        </Button>
+                <!-- Constant Live Action Controls (Full-contrast icons) -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <!-- Pause / Resume Presentation -->
+                    <Button Command="{x:Bind ViewModel.TogglePauseCommand}"
+                            IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Pause / Resume Live Presentation (Ctrl+Shift+P)">
+                        <FontIcon Glyph="{x:Bind ViewModel.PauseButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
 
-                        <!-- Blackout -->
-                        <Button Command="{x:Bind ViewModel.ToggleBlackoutCommand}"
-                                IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Toggle Blackout Privacy Screen (Ctrl+Shift+B)">
-                            <FontIcon Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" />
-                        </Button>
+                    <!-- Blackout Privacy Screen -->
+                    <Button Command="{x:Bind ViewModel.ToggleBlackoutCommand}"
+                            IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Toggle Blackout Privacy Screen (Ctrl+Shift+B)">
+                        <FontIcon Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Button>
 
-                        <!-- Fullscreen Toggle (Presentation Output) -->
-                        <Button Command="{x:Bind ViewModel.ToggleFullscreenCommand}"
-                                IsEnabled="{x:Bind ViewModel.CanToggleFullscreen, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.FullscreenButtonTooltip, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.FullscreenButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                        </Button>
+                    <!-- Drawing Tools Launcher (Live Annotations) -->
+                    <Button Command="{x:Bind ViewModel.OpenDrawingToolsCommand}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Drawing Tools (Live Annotations)">
+                        <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                    </Button>
 
-                        <!-- Drawing Tools Launcher -->
-                        <Button Command="{x:Bind ViewModel.OpenDrawingToolsCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Drawing Tools (Live Annotations)">
-                            <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Button>
+                    <!-- Music & Playlists Launcher -->
+                    <Button x:Name="ExpandedMusicButton"
+                            Command="{x:Bind ViewModel.OpenMusicPlayerCommand}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.MusicButtonTooltip, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind ViewModel.MusicButtonGlyph, Mode=OneWay}"
+                                  FontSize="11"
+                                  Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                    </Button>
+                </StackPanel>
 
-                        <!-- Music & Playlists Launcher -->
-                        <Button x:Name="ExpandedMusicButton"
-                                Command="{x:Bind ViewModel.OpenMusicPlayerCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.MusicButtonTooltip, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.MusicButtonGlyph, Mode=OneWay}"
-                                      FontSize="11"
-                                      Opacity="{x:Bind ViewModel.BackgroundMusicButtonOpacity, Mode=OneWay}"
-                                      Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Button>
+                <!-- Subtle Divider -->
+                <Rectangle Grid.Column="4" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
-                        <!-- Presentation Cursor Visibility Toggle -->
-                        <Button Command="{x:Bind ViewModel.TogglePresentationCursorCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.PresentationCursorTooltip, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.PresentationCursorGlyph, Mode=OneWay}"
-                                      FontSize="11"
-                                      Opacity="{x:Bind ViewModel.PresentationCursorOpacity, Mode=OneWay}"
-                                      Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Button>
-                    </StackPanel>
-
-                    <!-- Subtle Divider separating Live Tools from More Actions -->
-                    <Rectangle Grid.Column="5" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
-
-                    <!-- More Actions (Distinct horizontal ellipsis overflow menu) -->
+                <!-- More, Minimize/Hide, Close (Visually distinct) -->
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <!-- More Actions (...) -->
                     <Button x:Name="ExpandedMoreButton"
-                            Grid.Column="6"
                             Click="OnMoreOptionsClicked"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Presenter Actions &amp; Tools (More Options)">
-                        <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            ToolTipService.ToolTip="More Options (Source mode, Presentation, PowerPoint, Video, Display)">
+                        <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     </Button>
 
-                    <!-- Subtle Divider separating More Actions from Window Controls -->
-                    <Rectangle Grid.Column="7" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+                    <!-- Hide SwitchDeck (-) -->
+                    <Button Command="{x:Bind ViewModel.MinimizeDockCommand}"
+                            Style="{StaticResource DockIconButtonStyle}"
+                            ToolTipService.ToolTip="Hide SwitchDeck (Ctrl+Shift+D)">
+                        <FontIcon Glyph="&#xE949;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Button>
 
-                    <!-- Window Controls (Auto-Hide to edge & Primary Stop/Close) -->
-                    <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                        <Button Command="{x:Bind ViewModel.MinimizeDockCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Auto-Hide SwitchDeck to Screen Edge">
-                            <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Button>
-                        <Button Command="{x:Bind ViewModel.CloseDockCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Stop Presentation &amp; Close SwitchDeck">
-                            <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
-
-                <!-- ========================================================= -->
-                <!-- ADAPTIVE VIDEO PLAYBACK & TIMELINE ROW                    -->
-                <!-- ========================================================= -->
-                <Grid x:Name="VideoPlaybackRowGrid"
-                      ColumnSpacing="4"
-                      Padding="2,2,2,0"
-                      VerticalAlignment="Center"
-                      Visibility="{x:Bind ViewModel.VideoPlaybackRowVisibility, Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <!-- Transport Buttons (Restart, Rewind 10s, Play/Pause, Forward 10s) -->
-                        <ColumnDefinition Width="Auto" />
-                        <!-- Duration Timeline Slider -->
-                        <ColumnDefinition Width="*" />
-                        <!-- Timecode Text (00:00 / 00:00) -->
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Video Transport Controls -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                        <!-- Restart Video -->
-                        <Button Command="{x:Bind ViewModel.RestartVideoCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Restart Video (00:00)">
-                            <FontIcon Glyph="&#xE777;" FontSize="11" />
-                        </Button>
-
-                        <!-- Seek Backward 10 Seconds -->
-                        <Button Command="{x:Bind ViewModel.SeekBackward10Command}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Seek Backward 10 Seconds">
-                            <FontIcon Glyph="&#xEB9E;" FontSize="11" />
-                        </Button>
-
-                        <!-- Play / Pause Video -->
-                        <Button Command="{x:Bind ViewModel.ToggleVideoPlaybackCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="{x:Bind ViewModel.VideoPlaybackButtonTooltip, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.VideoPlaybackButtonGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                        </Button>
-
-                        <!-- Seek Forward 10 Seconds -->
-                        <Button Command="{x:Bind ViewModel.SeekForward10Command}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Seek Forward 10 Seconds">
-                            <FontIcon Glyph="&#xEB9D;" FontSize="11" />
-                        </Button>
-                    </StackPanel>
-
-                    <!-- Timeline Slider -->
-                    <Slider x:Name="VideoTimelineSlider"
-                            Grid.Column="1"
-                            Minimum="0"
-                            Maximum="{x:Bind ViewModel.VideoDurationSeconds, Mode=OneWay}"
-                            Value="{x:Bind ViewModel.VideoPositionSeconds, Mode=TwoWay}"
-                            StepFrequency="0.5"
-                            SmallChange="1"
-                            LargeChange="5"
-                            Padding="0"
-                            Margin="4,0"
-                            VerticalAlignment="Center"
-                            PointerCaptureLost="OnTimelineSliderPointerCaptureLost" />
-
-                    <!-- Current Time / Total Duration -->
-                    <TextBlock Grid.Column="2"
-                               Text="{x:Bind ViewModel.VideoPositionText, Mode=OneWay}"
-                               FontSize="10"
-                               FontFamily="Consolas"
-                               FontWeight="SemiBold"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               Margin="2,0,4,0" />
-                </Grid>
-
-                <!-- ========================================================= -->
-                <!-- ADAPTIVE POWERPOINT SLIDE NAVIGATION ROW                  -->
-                <!-- ========================================================= -->
-                <Grid x:Name="PowerPointRowGrid"
-                      ColumnSpacing="8"
-                      Padding="6,2,6,0"
-                      VerticalAlignment="Center"
-                      Visibility="{x:Bind ViewModel.PowerPointRowVisibility, Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button Command="{x:Bind ViewModel.PowerPointPreviousSlideCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Previous Slide">
-                            <FontIcon Glyph="&#xE76B;" FontSize="11" />
-                        </Button>
-                        <Button Command="{x:Bind ViewModel.PowerPointNextSlideCommand}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Next Slide">
-                            <FontIcon Glyph="&#xE76C;" FontSize="11" />
-                        </Button>
-                    </StackPanel>
-
-                    <TextBlock Grid.Column="1"
-                               Text="{x:Bind ViewModel.PowerPointProgressText, Mode=OneWay}"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                    <TextBlock Grid.Column="2"
-                               Text="PowerPoint"
-                               FontSize="10"
-                               FontWeight="Bold"
-                               Foreground="{ThemeResource AccentFillColorDefaultBrush}"
-                               VerticalAlignment="Center"
-                               Margin="0,0,4,0" />
-                </Grid>
-
-                <!-- Bottom Reveal Handle Tab (Auto-Hide Edge Trigger) -->
-                <Border x:Name="RevealHandleTab"
-                        Height="8"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Bottom"
-                        Padding="0,1"
-                        Background="Transparent"
-                        ToolTipService.ToolTip="SwitchDeck (Hover to Reveal)"
-                        PointerEntered="OnRevealHandlePointerEntered">
-                    <Border Width="36" Height="3" CornerRadius="1.5" Background="{ThemeResource TextFillColorTertiaryBrush}" Opacity="0.5" />
-                </Border>
-            </StackPanel>
+                    <!-- Stop & Close (X) -->
+                    <Button Command="{x:Bind ViewModel.CloseDockCommand}"
+                            Style="{StaticResource DockCloseButtonStyle}"
+                            ToolTipService.ToolTip="Stop Presentation &amp; Close SwitchDeck">
+                        <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>
