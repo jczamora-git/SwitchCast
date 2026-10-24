@@ -185,9 +185,16 @@
                             <FontIcon Glyph="{x:Bind ViewModel.FullscreenButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         </Button>
 
-                        <!-- Background Music (SwitchDeck) -->
+                        <!-- Drawing Tools Launcher -->
+                        <Button Command="{x:Bind ViewModel.OpenDrawingToolsCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                ToolTipService.ToolTip="Drawing Tools (Live Annotations)">
+                            <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                        </Button>
+
+                        <!-- Music &amp; Playlists Launcher -->
                         <Button x:Name="ExpandedMusicButton"
-                                Click="OnMusicClicked"
+                                Command="{x:Bind ViewModel.OpenMusicPlayerCommand}"
                                 Style="{StaticResource DockIconButtonStyle}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.MusicButtonTooltip, Mode=OneWay}">
                             <FontIcon Glyph="{x:Bind ViewModel.MusicButtonGlyph, Mode=OneWay}"
@@ -216,13 +223,19 @@
                         <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Button>
 
-                    <!-- Close Dock -->
-                    <Button Grid.Column="6"
-                            Command="{x:Bind ViewModel.CloseDockCommand}"
-                            Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Close Presenter Dock (Ctrl+Shift+D)">
-                        <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </Button>
+                    <!-- Window Controls (Minimize, Close) -->
+                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                        <Button Command="{x:Bind ViewModel.MinimizeDockCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                ToolTipService.ToolTip="Minimize SwitchDeck">
+                            <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Button>
+                        <Button Command="{x:Bind ViewModel.CloseDockCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                ToolTipService.ToolTip="Close Presenter Dock (Ctrl+Shift+D)">
+                            <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
 
                 <!-- ========================================================= -->

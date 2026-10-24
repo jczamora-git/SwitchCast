@@ -5,8 +5,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using SwitchCast.Models;
+using SwitchCast.Models.Annotations;
 using SwitchCast.Services;
+using SwitchCast.Services.Annotations;
 using SwitchCast.ViewModels;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -20,12 +25,16 @@ public sealed partial class PresentationWindow : Window
 {
     private readonly IApplicationSettingsService _settingsService;
     private readonly IPresentationCoordinator _presentationCoordinator;
+    private readonly IAnnotationService? _annotationService;
     private readonly SubclassProc _subclassProc;
     private AppWindow? _appWindow;
     private PropertyChangedEventHandler? _viewModelPropertyChangedHandler;
+    private PropertyChangedEventHandler? _coordinatorPropertyChangedHandler;
     private int _isCleanedUp;
     private double _lastContentWidth = 1920;
     private double _lastContentHeight = 1080;
+    private AnnotationStroke? _inProgressStroke;
+    private Polyline? _inProgressPolyline;
 
     public PresentationWindow()
     {
@@ -36,12 +45,31 @@ public sealed partial class PresentationWindow : Window
         ViewModel.SetDispatcherQueue(DispatcherQueue);
         _settingsService = App.Current.Services.GetRequiredService<IApplicationSettingsService>();
         _presentationCoordinator = App.Current.Services.GetRequiredService<IPresentationCoordinator>();
+        _annotationService = App.Current.Services.GetService<IAnnotationService>();
 
         _settingsService.ThemeChanged += OnThemeChanged;
         Closed += OnWindowClosed;
 
         _presentationCoordinator.ContentSizeChanged += OnContentSizeChanged;
         _presentationCoordinator.RegisterPresentationPanel(PresentationSwapChainPanel);
+
+        if (_annotationService is not null)
+        {
+            _annotationService.StrokesChanged += OnAnnotationStrokesChanged;
+            _annotationService.StateChanged += OnAnnotationStateChanged;
+            UpdateAnnotationCanvasState();
+            UpdateSourceAnnotationContext();
+        }
+
+        _coordinatorPropertyChangedHandler = (s, e) =>
+        {
+            if (e.PropertyName == nameof(IPresentationCoordinator.CurrentPresentationSource) ||
+                e.PropertyName == nameof(IPresentationCoordinator.PowerPointProgressText))
+            {
+                DispatcherQueue.TryEnqueue(UpdateSourceAnnotationContext);
+            }
+        };
+        _presentationCoordinator.PropertyChanged += _coordinatorPropertyChangedHandler;
 
         if (ViewModel.MediaPlayer is not null)
         {
@@ -331,10 +359,6 @@ public sealed partial class PresentationWindow : Window
         }
     }
 
-    private void OnScreenCaptureContainerSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateSwapChainPanelAspectSize();
-    }
 
     private void OnContentSizeChanged(object? sender, (int Width, int Height) e)
     {
@@ -345,8 +369,15 @@ public sealed partial class PresentationWindow : Window
                 _lastContentWidth = e.Width;
                 _lastContentHeight = e.Height;
                 UpdateSwapChainPanelAspectSize();
+                RedrawAnnotations();
             }
         });
+    }
+
+    private void OnScreenCaptureContainerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateSwapChainPanelAspectSize();
+        RedrawAnnotations();
     }
 
     private void UpdateSwapChainPanelAspectSize()
@@ -371,15 +402,254 @@ public sealed partial class PresentationWindow : Window
         PresentationSwapChainPanel.Height = targetHeight;
     }
 
+    #region Live Annotation Layer Logic
+
+    private Windows.Foundation.Rect GetVisibleContentBounds()
+    {
+        double canvasWidth = AnnotationCanvas.ActualWidth;
+        double canvasHeight = AnnotationCanvas.ActualHeight;
+        if (canvasWidth <= 0 || canvasHeight <= 0)
+        {
+            return new Windows.Foundation.Rect(0, 0, 1, 1);
+        }
+
+        if (_lastContentWidth > 0 && _lastContentHeight > 0)
+        {
+            double scale = Math.Min(canvasWidth / _lastContentWidth, canvasHeight / _lastContentHeight);
+            double contentW = Math.Round(_lastContentWidth * scale);
+            double contentH = Math.Round(_lastContentHeight * scale);
+            double contentX = Math.Round((canvasWidth - contentW) / 2.0);
+            double contentY = Math.Round((canvasHeight - contentH) / 2.0);
+            return new Windows.Foundation.Rect(contentX, contentY, contentW, contentH);
+        }
+
+        return new Windows.Foundation.Rect(0, 0, canvasWidth, canvasHeight);
+    }
+
+    private void UpdateAnnotationCanvasState()
+    {
+        if (_annotationService is null) return;
+        bool isDrawingArmed = _annotationService.ActiveTool != AnnotationTool.Pointer;
+        AnnotationCanvas.IsHitTestVisible = isDrawingArmed;
+    }
+
+    private void UpdateSourceAnnotationContext()
+    {
+        if (_annotationService is null) return;
+        var source = _presentationCoordinator.CurrentPresentationSource;
+        int slideIndex = -1;
+        if (source is PowerPointSource)
+        {
+            slideIndex = _presentationCoordinator.PowerPointCurrentSlideIndex;
+        }
+        _annotationService.SetSourceContext(source, slideIndex);
+    }
+
+    private void OnAnnotationStrokesChanged(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(RedrawAnnotations);
+    }
+
+    private void OnAnnotationStateChanged(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(UpdateAnnotationCanvasState);
+    }
+
+    private void RedrawAnnotations()
+    {
+        if (AnnotationCanvas is null) return;
+
+        AnnotationCanvas.Children.Clear();
+        if (_annotationService is null) return;
+
+        var bounds = GetVisibleContentBounds();
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        foreach (var stroke in _annotationService.CurrentStrokes)
+        {
+            var polyline = CreatePolylineElement(stroke, bounds);
+            AnnotationCanvas.Children.Add(polyline);
+        }
+
+        if (_inProgressPolyline is not null)
+        {
+            AnnotationCanvas.Children.Add(_inProgressPolyline);
+        }
+    }
+
+    private Polyline CreatePolylineElement(AnnotationStroke stroke, Windows.Foundation.Rect bounds)
+    {
+        var color = ParseColorHex(stroke.ColorHex);
+        var polyline = new Polyline
+        {
+            Stroke = new SolidColorBrush(color),
+            StrokeThickness = stroke.Thickness,
+            Opacity = stroke.Opacity,
+            StrokeStartLineCap = stroke.Tool == AnnotationTool.Highlighter ? PenLineCap.Flat : PenLineCap.Round,
+            StrokeEndLineCap = stroke.Tool == AnnotationTool.Highlighter ? PenLineCap.Flat : PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round
+        };
+
+        foreach (var pt in stroke.Points)
+        {
+            polyline.Points.Add(new Windows.Foundation.Point(
+                bounds.X + (pt.X * bounds.Width),
+                bounds.Y + (pt.Y * bounds.Height)));
+        }
+
+        return polyline;
+    }
+
+    private static Windows.UI.Color ParseColorHex(string hex)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(hex) && hex.StartsWith("#") && hex.Length >= 7)
+            {
+                byte r = Convert.ToByte(hex.Substring(1, 2), 16);
+                byte g = Convert.ToByte(hex.Substring(3, 2), 16);
+                byte b = Convert.ToByte(hex.Substring(5, 2), 16);
+                return Windows.UI.Color.FromArgb(255, r, g, b);
+            }
+        }
+        catch
+        {
+        }
+        return Windows.UI.Color.FromArgb(255, 255, 42, 42);
+    }
+
+    private void OnAnnotationPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_annotationService is null || _annotationService.ActiveTool == AnnotationTool.Pointer) return;
+
+        var pt = e.GetCurrentPoint(AnnotationCanvas).Position;
+        var bounds = GetVisibleContentBounds();
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        AnnotationCanvas.CapturePointer(e.Pointer);
+
+        double normX = Math.Clamp((pt.X - bounds.X) / bounds.Width, 0.0, 1.0);
+        double normY = Math.Clamp((pt.Y - bounds.Y) / bounds.Height, 0.0, 1.0);
+        var normPt = new AnnotationPoint(normX, normY);
+
+        if (_annotationService.ActiveTool == AnnotationTool.Eraser)
+        {
+            double normRadius = 24.0 / Math.Max(bounds.Width, bounds.Height);
+            _annotationService.EraseStrokesAt(normPt, normRadius);
+        }
+        else
+        {
+            var tool = _annotationService.ActiveTool;
+            double opacity = tool == AnnotationTool.Highlighter ? 0.45 : 1.0;
+            double thickness = _annotationService.ActiveThickness;
+            if (tool == AnnotationTool.Pencil) thickness = Math.Min(thickness, 2.5);
+            else if (tool == AnnotationTool.Highlighter) thickness = Math.Max(thickness, 16.0);
+
+            _inProgressStroke = new AnnotationStroke
+            {
+                Tool = tool,
+                ColorHex = _annotationService.ActiveColorHex,
+                Thickness = thickness,
+                Opacity = opacity
+            };
+            _inProgressStroke.AddPoint(normPt);
+
+            _inProgressPolyline = CreatePolylineElement(_inProgressStroke, bounds);
+            AnnotationCanvas.Children.Add(_inProgressPolyline);
+        }
+    }
+
+    private void OnAnnotationPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_annotationService is null || _annotationService.ActiveTool == AnnotationTool.Pointer) return;
+
+        var pt = e.GetCurrentPoint(AnnotationCanvas).Position;
+        var bounds = GetVisibleContentBounds();
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        double normX = Math.Clamp((pt.X - bounds.X) / bounds.Width, 0.0, 1.0);
+        double normY = Math.Clamp((pt.Y - bounds.Y) / bounds.Height, 0.0, 1.0);
+        var normPt = new AnnotationPoint(normX, normY);
+
+        if (_annotationService.ActiveTool == AnnotationTool.Eraser)
+        {
+            var ptrPt = e.GetCurrentPoint(AnnotationCanvas);
+            if (ptrPt.Properties.IsLeftButtonPressed)
+            {
+                double normRadius = 24.0 / Math.Max(bounds.Width, bounds.Height);
+                _annotationService.EraseStrokesAt(normPt, normRadius);
+            }
+        }
+        else if (_inProgressStroke is not null && _inProgressPolyline is not null)
+        {
+            _inProgressStroke.AddPoint(normPt);
+            _inProgressPolyline.Points.Add(new Windows.Foundation.Point(
+                bounds.X + (normPt.X * bounds.Width),
+                bounds.Y + (normPt.Y * bounds.Height)));
+        }
+    }
+
+    private void OnAnnotationPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        AnnotationCanvas.ReleasePointerCapture(e.Pointer);
+
+        if (_inProgressStroke is not null)
+        {
+            _inProgressStroke.RecomputeBounds();
+            _annotationService?.AddStroke(_inProgressStroke);
+            _inProgressStroke = null;
+            _inProgressPolyline = null;
+        }
+    }
+
+    private void OnAnnotationPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        AnnotationCanvas.ReleasePointerCapture(e.Pointer);
+        if (_inProgressPolyline is not null)
+        {
+            AnnotationCanvas.Children.Remove(_inProgressPolyline);
+            _inProgressStroke = null;
+            _inProgressPolyline = null;
+        }
+    }
+
+    private void OnAnnotationPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (_inProgressPolyline is not null)
+        {
+            AnnotationCanvas.Children.Remove(_inProgressPolyline);
+            _inProgressStroke = null;
+            _inProgressPolyline = null;
+        }
+    }
+
+    private void OnAnnotationCanvasSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RedrawAnnotations();
+    }
+
+    #endregion
+
     /// <summary>
     /// Idempotently tears down XAML bindings, detaches native MediaPlayer and Image sources,
-    /// and unhooks event subscriptions to prevent AccessViolationExceptions in Microsoft.WinUI.dll during window destruction.
+    /// closes all presenter auxiliary windows, and unhooks event subscriptions.
     /// </summary>
     public void Cleanup()
     {
         if (Interlocked.Exchange(ref _isCleanedUp, 1) != 0)
         {
             return;
+        }
+
+        // Close all presenter auxiliary windows without confirmation prompts
+        try
+        {
+            var coordinator = App.Current.Services.GetService<Services.Presenter.IPresenterWindowCoordinator>();
+            coordinator?.CloseAll();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[PresentationWindow] Error closing presenter windows: {ex.Message}");
         }
 
         try
@@ -395,6 +665,18 @@ public sealed partial class PresentationWindow : Window
         {
             ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
             _viewModelPropertyChangedHandler = null;
+        }
+
+        if (_coordinatorPropertyChangedHandler is not null)
+        {
+            _presentationCoordinator.PropertyChanged -= _coordinatorPropertyChangedHandler;
+            _coordinatorPropertyChangedHandler = null;
+        }
+
+        if (_annotationService is not null)
+        {
+            _annotationService.StrokesChanged -= OnAnnotationStrokesChanged;
+            _annotationService.StateChanged -= OnAnnotationStateChanged;
         }
 
         try
@@ -441,6 +723,11 @@ public sealed partial class PresentationWindow : Window
             $"Closed | HWND=0x{WindowHandle:X} | PID={Environment.ProcessId}");
 
         Cleanup();
+
+        if (_presentationCoordinator.IsLive)
+        {
+            _ = _presentationCoordinator.StopPresentationAsync();
+        }
     }
 
     #region Win32 P/Invoke

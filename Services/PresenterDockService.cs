@@ -12,10 +12,14 @@ public sealed class PresenterDockService : IPresenterDockService
 
     public bool IsDockOpen => _window is not null;
 
+    public bool IsMinimized => _window?.IsMinimized ?? false;
+
     public IntPtr DockWindowHandle => _window?.WindowHandle ?? IntPtr.Zero;
 
     public event EventHandler? DockOpened;
     public event EventHandler? DockClosed;
+    public event EventHandler? DockMinimized;
+    public event EventHandler? DockRestored;
     public event EventHandler? RequestShowDashboard;
 
     public void ShowDashboard()
@@ -42,14 +46,45 @@ public sealed class PresenterDockService : IPresenterDockService
         {
             _window = new PresenterDockWindow();
             _window.Closed += OnWindowClosed;
+            _window.Minimized += OnWindowMinimized;
+            _window.Restored += OnWindowRestored;
             _window.Activate();
             DockOpened?.Invoke(this, EventArgs.Empty);
         }
         else
         {
-            _window.Activate();
+            if (_window.IsMinimized)
+            {
+                _window.Restore();
+            }
+            else
+            {
+                _window.Activate();
+            }
             DockOpened?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void MinimizeDock()
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(MinimizeDock);
+            return;
+        }
+
+        _window?.Minimize();
+    }
+
+    public void RestoreDock()
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(RestoreDock);
+            return;
+        }
+
+        _window?.Restore();
     }
 
     public void CloseDock()
@@ -70,6 +105,8 @@ public sealed class PresenterDockService : IPresenterDockService
 
             target.IsClosingProgrammatically = true;
             target.Closed -= OnWindowClosed;
+            target.Minimized -= OnWindowMinimized;
+            target.Restored -= OnWindowRestored;
             target.Close();
             DockClosed?.Invoke(this, EventArgs.Empty);
         }
@@ -85,7 +122,14 @@ public sealed class PresenterDockService : IPresenterDockService
 
         if (IsDockOpen)
         {
-            CloseDock();
+            if (IsMinimized)
+            {
+                RestoreDock();
+            }
+            else
+            {
+                CloseDock();
+            }
         }
         else
         {
@@ -97,5 +141,15 @@ public sealed class PresenterDockService : IPresenterDockService
     {
         _window = null;
         DockClosed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnWindowMinimized(object? sender, EventArgs e)
+    {
+        DockMinimized?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnWindowRestored(object? sender, EventArgs e)
+    {
+        DockRestored?.Invoke(this, EventArgs.Empty);
     }
 }

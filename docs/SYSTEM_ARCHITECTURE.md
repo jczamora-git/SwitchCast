@@ -290,3 +290,41 @@ To eliminate CPU bottlenecks while retaining live presenter feedback:
 - Controlled by `UserSettings.EnableGpuPresentation` (default: `false` for initial evaluation).
 - Managed by `PresentationOutputRendererCoordinator`: if GPU hardware initialization or swapchain creation fails, it immediately activates `Direct3D11PresentationRenderer` (SoftwareBitmap) with diagnostic logging and sets `SoftwareFallbackActivations` in performance telemetry.
 
+---
+
+## 9. MODULAR PRESENTER WORKSPACE & LIVE ANNOTATIONS
+
+### 9.1 Multi-Window Architecture & Coordinator
+SwitchCast provides a modular, floating presenter workspace consisting of three independently controlled tool windows:
+1. **SwitchDeck (`PresenterDockWindow`)**: Primary compact presentation controller (source switching, active/live modes, pause/resume, blackout, fullscreen, PowerPoint/video transport, cursor toggle, minimize button, drawing & music launchers, and More menu).
+2. **Drawing Tools (`AnnotationToolbarWindow`)**: Independent floating WinUI 3 toolbar supporting Pointer, Pencil, Ballpen, Highlighter, Eraser, color palette, stroke sizes, Undo, Redo, and Clear All.
+3. **Music & Playlists (`MusicPlayerWindow`)**: Independent floating background music controller providing now-playing metadata, timeline scrubbing, volume/mute, shuffle/repeat, and playlist track selection.
+
+The lifecycles and visibility states (`Closed`, `Visible`, `Minimized`) of all three floating windows are orchestrated by the centralized `PresenterWindowCoordinator` (`IPresenterWindowCoordinator`):
+- **Independent Minimization & Restoration**: Any window can be minimized or restored independently via standard Win32 / WinUI overlapped presenter mechanisms without interrupting presentation capture, video playback, or background music.
+- **Group Minimization & Restoration**: Presenters can minimize all visible presenter windows simultaneously (e.g. from the SwitchDeck More menu) and restore previously grouped windows with a single click.
+- **Dashboard Restoration**: The Control Dashboard provides a persistent "Restore Tools" action in the title bar whenever any presenter window is minimized, ensuring windows are never lost or unrecoverable.
+
+### 9.2 Live Vector Annotation Overlay
+Annotations are rendered directly within `PresentationWindow.xaml` as an accelerated vector overlay (`AnnotationCanvas` with `Polyline` shapes) positioned between presentation content (Layer 4) and privacy/blackout indicators (Layer 5):
+- **Topmost Blackout Guarantee**: When Blackout is engaged, the blackout rectangle covers the entire viewport above the annotation layer, ensuring 100% privacy for both underlying content and annotations.
+- **GPU DirectComposition Accelerated**: Drawn via WinUI DirectComposition shapes with zero CPU frame-buffer readbacks, zero modification of captured source bitmaps, and zero overhead when drawing is idle.
+- **Normalized Coordinates `(0.0 .. 1.0)`**: Strokes are stored in normalized coordinates relative to the visible content bounding box (calculated from actual source aspect ratio and letterboxing). Strokes automatically scale and realign across window resizing, display DPI changes, fullscreen toggles, and multi-monitor moves without stretching or distortion.
+- **Source & Slide Isolation**: Annotations are tracked per presentation source in `AnnotationService`. Switching between window, monitor, image, video, or camera sources automatically hides other sources' annotations and restores the active source's drawings. For PowerPoint presentations, annotations are further isolated per slide index.
+- **Multi-Level Undo/Redo & Eraser**: Supports independent undo/redo stacks per source/slide, reversible `ClearAll`, and circle-to-line-segment geometric hit testing for the Eraser tool.
+- **Conferencing Isolation**: Because annotations are rendered inside `PresentationWindow`, sharing the "SwitchCast Presentation" window in Zoom, Teams, or Meet transmits annotations to viewers while keeping all floating toolbars (`SwitchDeck`, `AnnotationToolbarWindow`, `MusicPlayerWindow`) completely invisible to the audience.
+
+### 9.3 Single Source of Truth for Background Music
+`MusicPlayerWindow` binds directly to the application-wide authoritative `IBackgroundMusicService`:
+- Uses the single existing audio-only `MediaPlayer` instance; no duplicate player or competing playback engine is created.
+- Synchronized with the Control Dashboard `MusicLibraryPage`: track changes, playlist selection, volume adjustments, and pause/resume in either window immediately reflect across the entire application.
+- Minimizing or closing `MusicPlayerWindow` never pauses, stops, or restarts active background music playback.
+
+### 9.4 Presentation Output Authoritative Teardown
+When the audience-facing `PresentationWindow` is closed (or `StopPresentationAsync` is executed):
+1. `PresentationCoordinator` authoritatively invokes `_presenterWindowCoordinator.CloseAll()`.
+2. `SwitchDeck`, `AnnotationToolbarWindow`, and `MusicPlayerWindow` are closed programmatically without triggering user confirmation modals or circular shutdown loops.
+3. Active annotation sessions are disposed from memory (no drawings are persisted to disk).
+4. `MainWindow` and the Control Dashboard remain alive and fully operational.
+
+

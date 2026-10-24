@@ -16,6 +16,11 @@ public interface IPresenterDockService
     IntPtr DockWindowHandle { get; }
 
     /// <summary>
+    /// Gets whether the presenter dock window is currently minimized.
+    /// </summary>
+    bool IsMinimized { get; }
+
+    /// <summary>
     /// Event raised when the presenter dock window is opened.
     /// </summary>
     event EventHandler? DockOpened;
@@ -24,6 +29,16 @@ public interface IPresenterDockService
     /// Event raised when the presenter dock window is closed.
     /// </summary>
     event EventHandler? DockClosed;
+
+    /// <summary>
+    /// Event raised when the presenter dock window is minimized.
+    /// </summary>
+    event EventHandler? DockMinimized;
+
+    /// <summary>
+    /// Event raised when the presenter dock window is restored from minimized.
+    /// </summary>
+    event EventHandler? DockRestored;
 
     /// <summary>
     /// Opens or brings the presenter dock window to the foreground.
@@ -39,6 +54,16 @@ public interface IPresenterDockService
     /// Toggles the visibility of the presenter dock window.
     /// </summary>
     void ToggleDock();
+
+    /// <summary>
+    /// Minimizes the presenter dock window.
+    /// </summary>
+    void MinimizeDock();
+
+    /// <summary>
+    /// Restores the presenter dock window to visible foreground.
+    /// </summary>
+    void RestoreDock();
 
     /// <summary>
     /// Requests bringing the main application dashboard to the foreground.

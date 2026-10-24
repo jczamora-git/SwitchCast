@@ -110,6 +110,11 @@ public interface IPresentationCoordinator : INotifyPropertyChanged, IDisposable
     string? PowerPointProgressText { get; }
 
     /// <summary>
+    /// Current slide index (1-based) for the active PowerPoint presentation, or 0 if inactive.
+    /// </summary>
+    int PowerPointCurrentSlideIndex { get; }
+
+    /// <summary>
     /// ImageSource for static PowerPoint slide presentation.
     /// </summary>
     ImageSource? PowerPointSlideImageSource { get; }

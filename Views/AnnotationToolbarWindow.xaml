@@ -1,0 +1,188 @@
+<Window
+    x:Class="SwitchCast.Views.AnnotationToolbarWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:SwitchCast.Views"
+    mc:Ignorable="d"
+    Title="SwitchCast Drawing Tools">
+
+    <Grid Background="Transparent">
+        <Grid.Resources>
+            <!-- Minimal Icon Button Style -->
+            <Style x:Key="ToolbarIconButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="4" />
+                <Setter Property="MinWidth" Value="28" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+
+            <Style x:Key="ColorCircleButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="3" />
+                <Setter Property="MinWidth" Value="24" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="CornerRadius" Value="12" />
+            </Style>
+        </Grid.Resources>
+
+        <Border x:Name="ToolbarCardBorder"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="6,4"
+                Margin="0"
+                Loaded="OnCardLoaded"
+                SizeChanged="OnCardSizeChanged">
+
+            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                <!-- Drag Grip Indicator -->
+                <FontIcon Glyph="&#xE76F;" FontSize="10" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="2,0,4,0" VerticalAlignment="Center" />
+
+                <!-- Pointer Mode (Pass-through) -->
+                <Button x:Name="PointerButton"
+                        Click="OnPointerClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Pointer Mode (Esc)">
+                    <FontIcon Glyph="&#xE8B0;" FontSize="12" />
+                </Button>
+
+                <!-- Pencil (Thin) -->
+                <Button x:Name="PencilButton"
+                        Click="OnPencilClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Pencil (Fine freehand stroke)">
+                    <FontIcon Glyph="&#xE76D;" FontSize="12" />
+                </Button>
+
+                <!-- Ballpen (Smooth Opaque) -->
+                <Button x:Name="BallpenButton"
+                        Click="OnBallpenClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Ballpen (Smooth opaque ink)">
+                    <FontIcon Glyph="&#xED63;" FontSize="12" />
+                </Button>
+
+                <!-- Highlighter (Translucent Wide) -->
+                <Button x:Name="HighlighterButton"
+                        Click="OnHighlighterClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Highlighter (Semi-transparent overlay)">
+                    <FontIcon Glyph="&#xE890;" FontSize="12" />
+                </Button>
+
+                <!-- Eraser -->
+                <Button x:Name="EraserButton"
+                        Click="OnEraserClicked"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Eraser (Remove annotation strokes)">
+                    <FontIcon Glyph="&#xE75C;" FontSize="12" />
+                </Button>
+
+                <!-- Subtle Divider -->
+                <Rectangle Width="1" Height="16" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                <!-- Color Palette Button with Flyout -->
+                <Button Style="{StaticResource ToolbarIconButtonStyle}" ToolTipService.ToolTip="Select Drawing Color">
+                    <Ellipse x:Name="ActiveColorIndicator" Width="14" Height="14" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel Spacing="6" Padding="4">
+                                <TextBlock Text="Color Palette" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Button Click="OnColorRedClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="Red">
+                                        <Ellipse Width="16" Height="16" Fill="#FF3B30" />
+                                    </Button>
+                                    <Button Click="OnColorYellowClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="Yellow">
+                                        <Ellipse Width="16" Height="16" Fill="#FFCC00" />
+                                    </Button>
+                                    <Button Click="OnColorGreenClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="Green">
+                                        <Ellipse Width="16" Height="16" Fill="#34C759" />
+                                    </Button>
+                                    <Button Click="OnColorBlueClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="Blue">
+                                        <Ellipse Width="16" Height="16" Fill="#007AFF" />
+                                    </Button>
+                                    <Button Click="OnColorWhiteClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="White">
+                                        <Ellipse Width="16" Height="16" Fill="#FFFFFF" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                    </Button>
+                                    <Button Click="OnColorBlackClicked" Style="{StaticResource ColorCircleButtonStyle}" ToolTipService.ToolTip="Black">
+                                        <Ellipse Width="16" Height="16" Fill="#1C1C1E" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <!-- Thickness Button with Flyout -->
+                <Button Style="{StaticResource ToolbarIconButtonStyle}" ToolTipService.ToolTip="Stroke Thickness">
+                    <FontIcon Glyph="&#xE7B7;" FontSize="12" />
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel Spacing="4" Padding="4">
+                                <TextBlock Text="Stroke Size" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <MenuFlyoutItem Text="Fine (2px)" Click="OnThicknessFineClicked" />
+                                <MenuFlyoutItem Text="Medium (4px)" Click="OnThicknessMediumClicked" />
+                                <MenuFlyoutItem Text="Bold (8px)" Click="OnThicknessBoldClicked" />
+                                <MenuFlyoutItem Text="Heavy (16px)" Click="OnThicknessHeavyClicked" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <!-- Subtle Divider -->
+                <Rectangle Width="1" Height="16" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                <!-- Undo -->
+                <Button Command="{x:Bind ViewModel.UndoCommand}"
+                        IsEnabled="{x:Bind ViewModel.CanUndo, Mode=OneWay}"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Undo (Ctrl+Z)">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="11" />
+                </Button>
+
+                <!-- Redo -->
+                <Button Command="{x:Bind ViewModel.RedoCommand}"
+                        IsEnabled="{x:Bind ViewModel.CanRedo, Mode=OneWay}"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Redo (Ctrl+Y)">
+                    <FontIcon Glyph="&#xE7A6;" FontSize="11" />
+                </Button>
+
+                <!-- Clear All -->
+                <Button Command="{x:Bind ViewModel.ClearAllCommand}"
+                        IsEnabled="{x:Bind ViewModel.HasStrokes, Mode=OneWay}"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Clear All Annotations">
+                    <FontIcon Glyph="&#xE74D;" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                </Button>
+
+                <!-- Subtle Divider -->
+                <Rectangle Width="1" Height="16" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                <!-- Minimize -->
+                <Button Command="{x:Bind ViewModel.MinimizeCommand}"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Minimize Toolbar">
+                    <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Button>
+
+                <!-- Close -->
+                <Button Command="{x:Bind ViewModel.CloseCommand}"
+                        Style="{StaticResource ToolbarIconButtonStyle}"
+                        ToolTipService.ToolTip="Close Drawing Tools">
+                    <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

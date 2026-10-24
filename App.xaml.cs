@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using SwitchCast.Services;
+using SwitchCast.Services.Annotations;
 using SwitchCast.Services.Capture;
+using SwitchCast.Services.Presenter;
 using SwitchCast.ViewModels;
 
 namespace SwitchCast;
@@ -176,6 +178,9 @@ public partial class App : Application
         services.AddSingleton<Services.Camera.ICameraDiscoveryService, Services.Camera.CameraDiscoveryService>();
         services.AddSingleton<Services.Camera.ICameraCaptureService, Services.Camera.CameraCaptureService>();
 
+        // Live Annotation Services
+        services.AddSingleton<IAnnotationService, AnnotationService>();
+
         // Presentation Output & Orchestration Services
         services.AddSingleton<IWindowActivationService, Win32WindowActivationService>();
         services.AddSingleton<IPresentationWindowService, PresentationWindowService>();
@@ -183,6 +188,9 @@ public partial class App : Application
         services.AddSingleton<IPresentationOutputRenderer, PresentationOutputRendererCoordinator>();
         services.AddSingleton<IPresentationCoordinator, PresentationCoordinator>();
         services.AddSingleton<IPresenterDockService, PresenterDockService>();
+        services.AddSingleton<IAnnotationToolbarService, AnnotationToolbarService>();
+        services.AddSingleton<IMusicPlayerWindowService, MusicPlayerWindowService>();
+        services.AddSingleton<IPresenterWindowCoordinator, PresenterWindowCoordinator>();
         services.AddSingleton<IHotkeyService, Win32HotkeyService>();
         services.AddSingleton<IApplicationLifecycleService, ApplicationLifecycleService>();
 
@@ -201,6 +209,8 @@ public partial class App : Application
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<PresentationViewModel>();
         services.AddTransient<PresenterDockViewModel>();
+        services.AddTransient<AnnotationToolbarViewModel>();
+        services.AddTransient<MusicPlayerWindowViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<MusicLibraryViewModel>();
         services.AddTransient<Views.MusicLibraryPage>();
@@ -319,6 +329,9 @@ public partial class App : Application
         if (_mainWindow.DispatcherQueue is not null)
         {
             presenterDockService.SetDispatcherQueue(_mainWindow.DispatcherQueue);
+
+            var presenterCoordinator = Services.GetService<IPresenterWindowCoordinator>();
+            presenterCoordinator?.SetDispatcherQueue(_mainWindow.DispatcherQueue);
 
             var reportingService = Services.GetService<SwitchCast.Services.Diagnostics.IErrorReportingService>();
             _uiHangWatchdog = new SwitchCast.Services.Diagnostics.UIHangWatchdog(_mainWindow.DispatcherQueue, reportingService);

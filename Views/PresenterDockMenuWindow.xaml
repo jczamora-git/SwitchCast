@@ -287,6 +287,54 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- Open Drawing Tools -->
+                    <Button Click="OnOpenDrawingToolsClicked"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="8,5">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Drawing Tools" FontSize="11" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Open Music & Playlists -->
+                    <Button Click="OnOpenMusicPlayerClicked"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="8,5">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8D6;" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Music &amp; Playlists" FontSize="11" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Minimize All Presenter Windows -->
+                    <Button Click="OnMinimizeAllClicked"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="8,5">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE921;" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Minimize All Presenter Windows" FontSize="11" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Restore All Presenter Windows -->
+                    <Button Click="OnRestoreAllClicked"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left"
+                            Padding="8,5">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE738;" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Restore All Presenter Windows" FontSize="11" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
                     <!-- Toggle Fullscreen Output (Visible when output is open) -->
                     <Button Click="OnToggleFullscreenClicked"
                             IsEnabled="{x:Bind ViewModel.CanToggleFullscreen, Mode=OneWay}"

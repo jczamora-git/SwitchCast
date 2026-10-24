@@ -50,6 +50,15 @@
                             <TextBlock Text="Presenter Dock" FontSize="12" />
                         </StackPanel>
                     </Button>
+
+                    <Button Command="{x:Bind ViewModel.RestorePresenterWorkspaceCommand}"
+                            Padding="12,6"
+                            ToolTipService.ToolTip="Restore all minimized presenter tools (SwitchDeck, Drawing, Music)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE738;" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
+                            <TextBlock Text="Restore Presenter Tools" FontSize="12" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
 

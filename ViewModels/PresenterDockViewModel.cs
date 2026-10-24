@@ -25,6 +25,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     private readonly Services.Music.IBackgroundMusicService? _backgroundMusicService;
     private readonly INavigationService? _navigationService;
     private readonly IWindowActivationService? _activationService;
+    private readonly Services.Presenter.IPresenterWindowCoordinator? _coordinator;
     private DispatcherQueue? _dispatcherQueue;
     private IUIThreadDispatcher? _dispatcher;
     private DispatcherQueueTimer? _playbackTimer;
@@ -44,7 +45,8 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         IUIThreadDispatcher? uiDispatcher = null,
         Services.Music.IBackgroundMusicService? backgroundMusicService = null,
         INavigationService? navigationService = null,
-        IWindowActivationService? activationService = null)
+        IWindowActivationService? activationService = null,
+        Services.Presenter.IPresenterWindowCoordinator? coordinator = null)
     {
         _presentationCoordinator = presentationCoordinator ?? throw new ArgumentNullException(nameof(presentationCoordinator));
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
@@ -55,6 +57,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         _backgroundMusicService = backgroundMusicService ?? _presentationCoordinator.BackgroundMusicService;
         _navigationService = navigationService;
         _activationService = activationService;
+        _coordinator = coordinator;
 
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _dispatcher = UIThreadDispatcherProvider.Resolve(uiDispatcher);
@@ -745,6 +748,43 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         {
             Interlocked.Exchange(ref _isConfirmingClose, 0);
         }
+    }
+
+    [RelayCommand]
+    public void MinimizeDock()
+    {
+        if (_coordinator is not null)
+        {
+            _coordinator.MinimizeWindow(Models.Presenter.PresenterWindowKind.SwitchDeck);
+        }
+        else
+        {
+            _dockService.MinimizeDock();
+        }
+    }
+
+    [RelayCommand]
+    public void OpenDrawingTools()
+    {
+        _coordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.DrawingTools);
+    }
+
+    [RelayCommand]
+    public void OpenMusicPlayer()
+    {
+        _coordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.MusicPlayer);
+    }
+
+    [RelayCommand]
+    public void MinimizeAll()
+    {
+        _coordinator?.MinimizeAll();
+    }
+
+    [RelayCommand]
+    public void RestoreAll()
+    {
+        _coordinator?.RestoreAll();
     }
 
     [RelayCommand]

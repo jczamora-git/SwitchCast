@@ -319,6 +319,30 @@ public sealed partial class PresenterDockMenuWindow : Window
         _viewModel.ShowOutputWindowCommand.Execute(null);
     }
 
+    private void OnOpenDrawingToolsClicked(object sender, RoutedEventArgs e)
+    {
+        CloseMenu();
+        _viewModel.OpenDrawingToolsCommand.Execute(null);
+    }
+
+    private void OnOpenMusicPlayerClicked(object sender, RoutedEventArgs e)
+    {
+        CloseMenu();
+        _viewModel.OpenMusicPlayerCommand.Execute(null);
+    }
+
+    private void OnMinimizeAllClicked(object sender, RoutedEventArgs e)
+    {
+        CloseMenu();
+        _viewModel.MinimizeAllCommand.Execute(null);
+    }
+
+    private void OnRestoreAllClicked(object sender, RoutedEventArgs e)
+    {
+        CloseMenu();
+        _viewModel.RestoreAllCommand.Execute(null);
+    }
+
     private void OnToggleMuteClicked(object sender, RoutedEventArgs e)
     {
         _viewModel.ToggleMediaMuteCommand.Execute(null);

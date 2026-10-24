@@ -84,10 +84,19 @@
     <Compile Include="..\Services\Capture\Win32DiagnosticCaptureService.cs" Link="Linked\Services\Capture\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Capture\Interop\NativeCaptureMethods.cs" Link="Linked\Services\Capture\Interop\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Capture\Interop\NativeDirect3D11.cs" Link="Linked\Services\Capture\Interop\%(Filename)%(Extension)" />
+    <Compile Include="..\Models\Presenter\*.cs" Link="Linked\Models\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Models\Annotations\*.cs" Link="Linked\Models\Annotations\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Presenter\IPresenterWindowCoordinator.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Presenter\PresenterWindowCoordinator.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Presenter\IAnnotationToolbarService.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Presenter\IMusicPlayerWindowService.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Annotations\*.cs" Link="Linked\Services\Annotations\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\DashboardViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\MainViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\PresentationViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\PresenterDockViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
+    <Compile Include="..\ViewModels\AnnotationToolbarViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
+    <Compile Include="..\ViewModels\MusicPlayerWindowViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SourcesViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SelectableSourceItem.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SettingsViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />

@@ -15,7 +15,16 @@ This is the authoritative progress, state, and environmental tracking document f
 
 ## 2. FUNCTIONALITY STATUS
 
-### Implemented & Verified
+- [x] **SwitchCast Modular Presenter Workspace & Live Annotations (Feature Branch `feature/modular-presenter-workspace`)**:
+  - Implemented centralized `PresenterWindowCoordinator` (`IPresenterWindowCoordinator`) managing window states (`Closed`, `Visible`, `Minimized`), single HWND tracking, independent minimization/restoration, group minimize/restore (`MinimizeAll`, `RestoreAll`), and automated presentation teardown.
+  - Enhanced SwitchDeck (`PresenterDockWindow` / `PresenterDockViewModel` / `PresenterDockMenuWindow`): enabled native minimization (`OverlappedPresenter.IsMinimizable = true`), added Minimize button, launchers for Drawing Tools and Music & Playlists, and group minimize/restore options in the More menu.
+  - Built `AnnotationToolbarWindow` & `AnnotationToolbarViewModel`: independent floating WinUI 3 window supporting Pointer mode, Pencil, Ballpen, Highlighter, Eraser, color palette, stroke thickness presets, Undo, Redo, and Clear All.
+  - Built `MusicPlayerWindow` & `MusicPlayerWindowViewModel`: independent floating background music controller synchronized with the authoritative application-wide `IBackgroundMusicService` (no duplicate `MediaPlayer` or audio engine).
+  - Implemented live vector annotation overlay in `PresentationWindow.xaml` (`AnnotationCanvas`) positioned between presentation content (Layer 4) and blackout/privacy overlay (Layer 5). Blackout covers both content and annotations 100%.
+  - Normalized coordinate system `(0.0 .. 1.0)` mapping to visible content rectangle (accounting for aspect ratio, letterboxing, DPI, resize, and fullscreen transitions).
+  - Source-isolated and slide-isolated annotation contexts in `AnnotationService` with multi-level undo/redo and circle-segment eraser hit-testing.
+  - Added Control Dashboard header restore action (`RestorePresenterWorkspaceCommand`).
+  - Added automated unit test suite in `PresenterWindowCoordinatorTests.cs`, `AnnotationServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs`, bringing automated tests to 516 passing tests (0 failures).
 - [x] **SwitchCast v1.5.1 OBS-Inspired GPU-Resident Presentation Pipeline**:
   - Implemented zero-allocation COM vtable interop (`Services/Capture/Interop/NativeDirect3D11.cs`) for `ISwapChainPanelNative` (`63aad0b8-7c24-40ff-85a8-640d944cc325`), `IDirect3DDxgiInterfaceAccess`, `IDXGIFactory2`, `IDXGISwapChain1`, and `ID3D11Texture2D`.
   - Built `Direct3D11GpuPresentationRenderer`: manages DXGI composition swapchain attached to WinUI 3 `SwapChainPanel`, creates application-owned GPU staging texture, copies capture frames via `CopyResource`, and presents directly without CPU bitmap conversion.

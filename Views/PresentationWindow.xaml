@@ -132,6 +132,18 @@
                                     VerticalAlignment="Center" />
             </Grid>
 
+            <!-- LIVE ANNOTATIONS OVERLAY LAYER (Between Content and Blackout/Indicators) -->
+            <Canvas x:Name="AnnotationCanvas"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    Background="Transparent"
+                    PointerPressed="OnAnnotationPointerPressed"
+                    PointerMoved="OnAnnotationPointerMoved"
+                    PointerReleased="OnAnnotationPointerReleased"
+                    PointerCanceled="OnAnnotationPointerCanceled"
+                    PointerCaptureLost="OnAnnotationPointerCaptureLost"
+                    SizeChanged="OnAnnotationCanvasSizeChanged" />
+
             <!-- Paused Indicator Pill -->
             <Border Visibility="{x:Bind ViewModel.PausedIndicatorVisibility, Mode=OneWay}"
                     HorizontalAlignment="Right"

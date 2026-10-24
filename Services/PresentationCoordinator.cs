@@ -45,6 +45,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
     private Task? _activeStopTask;
     private readonly object _stopLock = new();
     private bool _showPresentationCursor = true;
+    private readonly Services.Presenter.IPresenterWindowCoordinator? _presenterWindowCoordinator;
 
     [ObservableProperty]
     private string? _lastErrorMessage;
@@ -64,7 +65,8 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         IPresenterDockService? presenterDockService = null,
         IApplicationSettingsService? settingsService = null,
         Services.Music.IBackgroundMusicService? backgroundMusicService = null,
-        Services.Performance.IPerformanceMetricsService? performanceMetricsService = null)
+        Services.Performance.IPerformanceMetricsService? performanceMetricsService = null,
+        Services.Presenter.IPresenterWindowCoordinator? presenterWindowCoordinator = null)
     {
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
         _presentationWindowService = presentationWindowService ?? throw new ArgumentNullException(nameof(presentationWindowService));
@@ -81,6 +83,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         _settingsService = settingsService;
         _backgroundMusicService = backgroundMusicService;
         _performanceMetricsService = performanceMetricsService;
+        _presenterWindowCoordinator = presenterWindowCoordinator;
 
         if (_settingsService is not null)
         {
@@ -204,6 +207,22 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 return total > 0 ? $"Slide {current} of {total}" : null;
             }
             return null;
+        }
+    }
+
+    public int PowerPointCurrentSlideIndex
+    {
+        get
+        {
+            if (CurrentPresentationSource is PowerPointSource ppt)
+            {
+                if (ppt.IsLiveSlideshow && _powerPointLiveService is not null)
+                {
+                    return _powerPointLiveService.CurrentSlideIndex;
+                }
+                return _powerPointService.CurrentSlideIndex;
+            }
+            return 0;
         }
     }
 
@@ -581,7 +600,8 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _presentationStateService.SetStatus(PresentationStatus.Idle);
             LastErrorMessage = null;
 
-            // 7. Close the presentation output window on stop (triggers PresentationWindow.Cleanup)
+            // 7. Close presenter windows and presentation output window on stop (triggers PresentationWindow.Cleanup)
+            _presenterWindowCoordinator?.CloseAll();
             _presentationWindowService.ClosePresentationWindow();
 
             // 8. Restore MainWindow and navigate to Dashboard if not shutting down

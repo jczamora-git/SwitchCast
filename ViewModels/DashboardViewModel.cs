@@ -25,6 +25,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly IPresentationCoordinator _presentationCoordinator;
     private readonly IPresenterDockService? _dockService;
     private readonly IApplicationSettingsService? _settingsService;
+    private readonly Services.Presenter.IPresenterWindowCoordinator? _presenterWindowCoordinator;
     private readonly IBackgroundMusicService? _backgroundMusicService;
     private readonly IMediaPickerService? _mediaPickerService;
     private IUIThreadDispatcher? _dispatcher;
@@ -58,7 +59,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         Services.Diagnostics.IErrorReportingService? reportingService = null,
         IUIThreadDispatcher? uiDispatcher = null,
         IBackgroundMusicService? backgroundMusicService = null,
-        IMediaPickerService? mediaPickerService = null)
+        IMediaPickerService? mediaPickerService = null,
+        Services.Presenter.IPresenterWindowCoordinator? presenterWindowCoordinator = null)
     {
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
@@ -69,6 +71,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _reportingService = reportingService;
         _backgroundMusicService = backgroundMusicService ?? _presentationCoordinator.BackgroundMusicService;
         _mediaPickerService = mediaPickerService;
+        _presenterWindowCoordinator = presenterWindowCoordinator;
 
         _dispatcher = UIThreadDispatcherProvider.Resolve(uiDispatcher);
 
@@ -340,6 +343,42 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     public void TogglePresenterDock()
     {
         _dockService?.ToggleDock();
+    }
+
+    /// <summary>
+    /// Restores all minimized presenter windows (SwitchDeck, Drawing Tools, Music &amp; Playlists).
+    /// </summary>
+    [RelayCommand]
+    public void RestorePresenterWorkspace()
+    {
+        _presenterWindowCoordinator?.RestoreAll();
+    }
+
+    /// <summary>
+    /// Minimizes all floating presenter windows at once.
+    /// </summary>
+    [RelayCommand]
+    public void MinimizePresenterWorkspace()
+    {
+        _presenterWindowCoordinator?.MinimizeAll();
+    }
+
+    /// <summary>
+    /// Opens or restores the independent floating Drawing Tools window.
+    /// </summary>
+    [RelayCommand]
+    public void OpenDrawingTools()
+    {
+        _presenterWindowCoordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.DrawingTools);
+    }
+
+    /// <summary>
+    /// Opens or restores the independent floating Music &amp; Playlists window.
+    /// </summary>
+    [RelayCommand]
+    public void OpenMusicPlayer()
+    {
+        _presenterWindowCoordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.MusicPlayer);
     }
 
     /// <summary>

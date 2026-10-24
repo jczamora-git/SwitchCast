@@ -7,6 +7,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — Modular Presenter Workspace & Live Annotations] - 2026-10-24
+
+### Added (feat / presenter / annotations / music / winui3 / mvvm)
+- **Centralized Presenter Window Coordinator (`Services/Presenter/PresenterWindowCoordinator.cs`)**:
+  - Implemented authoritative lifecycle coordinator managing `SwitchDeck`, `DrawingTools`, and `MusicPlayer`.
+  - Supports individual/group state querying (`Closed`, `Visible`, `Minimized`), independent minimize/restore, group `MinimizeAll()` / `RestoreAll()`, and programmatic `CloseAll()`.
+- **SwitchDeck Minimization & Multi-Window Launchers (`Views/PresenterDockWindow.xaml`, `PresenterDockViewModel.cs`)**:
+  - Enabled native minimization (`OverlappedPresenter.IsMinimizable = true`) while maintaining borderless always-on-top presentation.
+  - Added Minimize button, Drawing Tools launcher, Music & Playlists launcher, and More menu group minimize/restore actions.
+- **Independent Floating Drawing Tools Toolbar (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarViewModel.cs`)**:
+  - Created borderless floating toolbar for presenter annotations with non-client drag support.
+  - Implemented Pointer mode, Pencil, Ballpen, Highlighter, Eraser, color palette flyout, stroke thickness presets, Undo, Redo, and Clear All.
+- **Live Vector Annotation Overlay (`Views/PresentationWindow.xaml`, `PresentationWindow.xaml.cs`, `Services/Annotations/AnnotationService.cs`)**:
+  - DirectComposition-accelerated vector canvas overlay (`AnnotationCanvas`) between presentation content (Layer 4) and Blackout (Layer 5).
+  - Normalized coordinate system `(0.0 .. 1.0)` tied to visible content rectangle, dynamically resizing and aligning across DPI changes, fullscreen transitions, and window resizing without distortion.
+  - Source-isolated and slide-isolated drawing state: annotations are partitioned per capture source and per PowerPoint slide.
+  - Privacy guarantee: topmost Blackout covers 100% of content and annotations. Separate toolbars remain outside conferencing window-shares.
+- **Independent Floating Music & Playlists Window (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindowViewModel.cs`)**:
+  - Bound directly to authoritative `IBackgroundMusicService` sharing the single audio-only `MediaPlayer` without duplication.
+  - Added Now Playing card, timeline scrubbing, volume/mute, shuffle/repeat, and playlist track selection.
+- **Dashboard Workspace Recovery (`ViewModels/DashboardViewModel.cs`, `Views/DashboardPage.xaml`)**:
+  - Persistent title-bar action to restore minimized presenter tools.
+- **Automated Tests**:
+  - Added unit test suites `PresenterWindowCoordinatorTests.cs`, `AnnotationServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs` (516 automated tests passing).
+
 ## [v1.5.1 — OBS-Inspired GPU Rendering Implementation] - 2026-10-24
 
 ### Added (feat / graphics / direct3d11 / capture / presentation / telemetry)

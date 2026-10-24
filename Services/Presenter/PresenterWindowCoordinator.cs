@@ -1,0 +1,269 @@
+using SwitchCast.Models.Presenter;
+using SwitchCast.Services.Annotations;
+
+namespace SwitchCast.Services.Presenter;
+
+/// <summary>
+/// Authoritative coordinator orchestrating the lifecycle and states of all presenter floating windows
+/// (SwitchDeck, Drawing Tools toolbar, Music &amp; Playlists).
+/// </summary>
+public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
+{
+    private readonly IPresenterDockService _dockService;
+    private readonly IAnnotationToolbarService _toolbarService;
+    private readonly IMusicPlayerWindowService _musicService;
+    private readonly IAnnotationService? _annotationService;
+    private readonly HashSet<PresenterWindowKind> _minimizedByGroup = new();
+    private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
+
+    public event EventHandler<PresenterWindowKind>? WindowStateChanged;
+
+    public PresenterWindowCoordinator(
+        IPresenterDockService dockService,
+        IAnnotationToolbarService toolbarService,
+        IMusicPlayerWindowService musicService,
+        IAnnotationService? annotationService = null)
+    {
+        _dockService = dockService ?? throw new ArgumentNullException(nameof(dockService));
+        _toolbarService = toolbarService ?? throw new ArgumentNullException(nameof(toolbarService));
+        _musicService = musicService ?? throw new ArgumentNullException(nameof(musicService));
+        _annotationService = annotationService;
+
+        _dockService.DockOpened += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+        _dockService.DockClosed += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+        _dockService.DockMinimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+        _dockService.DockRestored += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+
+        _toolbarService.Opened += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
+        _toolbarService.Closed += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
+        _toolbarService.Minimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
+        _toolbarService.Restored += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
+
+        _musicService.Opened += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
+        _musicService.Closed += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
+        _musicService.Minimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
+        _musicService.Restored += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
+    }
+
+    public void SetDispatcherQueue(Microsoft.UI.Dispatching.DispatcherQueue? dispatcherQueue)
+    {
+        _dispatcherQueue = dispatcherQueue;
+        _dockService.SetDispatcherQueue(dispatcherQueue);
+        _toolbarService.SetDispatcherQueue(dispatcherQueue);
+        _musicService.SetDispatcherQueue(dispatcherQueue);
+    }
+
+    public PresenterWindowState GetWindowState(PresenterWindowKind kind) => kind switch
+    {
+        PresenterWindowKind.SwitchDeck => !_dockService.IsDockOpen
+            ? PresenterWindowState.Closed
+            : (_dockService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
+
+        PresenterWindowKind.DrawingTools => !_toolbarService.IsOpen
+            ? PresenterWindowState.Closed
+            : (_toolbarService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
+
+        PresenterWindowKind.MusicPlayer => !_musicService.IsOpen
+            ? PresenterWindowState.Closed
+            : (_musicService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
+
+        _ => PresenterWindowState.Closed
+    };
+
+    public bool IsAnyWindowVisible =>
+        GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Visible ||
+        GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Visible ||
+        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Visible;
+
+    public bool IsAnyWindowMinimized =>
+        GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Minimized ||
+        GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Minimized ||
+        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized;
+
+    public void ShowWindow(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    if (_dockService.IsMinimized) _dockService.RestoreDock();
+                    else _dockService.ShowDock();
+                    break;
+                case PresenterWindowKind.DrawingTools:
+                    if (_toolbarService.IsMinimized) _toolbarService.RestoreToolbar();
+                    else _toolbarService.ShowToolbar();
+                    break;
+                case PresenterWindowKind.MusicPlayer:
+                    if (_musicService.IsMinimized) _musicService.RestoreWindow();
+                    else _musicService.ShowWindow();
+                    break;
+            }
+        });
+    }
+
+    public void MinimizeWindow(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    _dockService.MinimizeDock();
+                    break;
+                case PresenterWindowKind.DrawingTools:
+                    _toolbarService.MinimizeToolbar();
+                    break;
+                case PresenterWindowKind.MusicPlayer:
+                    _musicService.MinimizeWindow();
+                    break;
+            }
+        });
+    }
+
+    public void RestoreWindow(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    _dockService.RestoreDock();
+                    break;
+                case PresenterWindowKind.DrawingTools:
+                    _toolbarService.RestoreToolbar();
+                    break;
+                case PresenterWindowKind.MusicPlayer:
+                    _musicService.RestoreWindow();
+                    break;
+            }
+        });
+    }
+
+    public void CloseWindow(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    _dockService.CloseDock();
+                    break;
+                case PresenterWindowKind.DrawingTools:
+                    _toolbarService.CloseToolbar();
+                    break;
+                case PresenterWindowKind.MusicPlayer:
+                    _musicService.CloseWindow();
+                    break;
+            }
+        });
+    }
+
+    public void ToggleWindow(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    if (_dockService.IsMinimized) _dockService.RestoreDock();
+                    else _dockService.ToggleDock();
+                    break;
+                case PresenterWindowKind.DrawingTools:
+                    if (_toolbarService.IsMinimized) _toolbarService.RestoreToolbar();
+                    else _toolbarService.ToggleToolbar();
+                    break;
+                case PresenterWindowKind.MusicPlayer:
+                    if (_musicService.IsMinimized) _musicService.RestoreWindow();
+                    else _musicService.ToggleWindow();
+                    break;
+            }
+        });
+    }
+
+    public void MinimizeAll()
+    {
+        RunOnUIThread(() =>
+        {
+            _minimizedByGroup.Clear();
+
+            if (GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Visible)
+            {
+                _minimizedByGroup.Add(PresenterWindowKind.SwitchDeck);
+                _dockService.MinimizeDock();
+            }
+
+            if (GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Visible)
+            {
+                _minimizedByGroup.Add(PresenterWindowKind.DrawingTools);
+                _toolbarService.MinimizeToolbar();
+            }
+
+            if (GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Visible)
+            {
+                _minimizedByGroup.Add(PresenterWindowKind.MusicPlayer);
+                _musicService.MinimizeWindow();
+            }
+        });
+    }
+
+    public void RestoreAll()
+    {
+        RunOnUIThread(() =>
+        {
+            if (_minimizedByGroup.Count > 0)
+            {
+                foreach (var kind in _minimizedByGroup.ToList())
+                {
+                    RestoreWindow(kind);
+                }
+                _minimizedByGroup.Clear();
+            }
+            else
+            {
+                // If not tracked by group, restore any currently minimized window
+                if (GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Minimized)
+                {
+                    _dockService.RestoreDock();
+                }
+                if (GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Minimized)
+                {
+                    _toolbarService.RestoreToolbar();
+                }
+                if (GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized)
+                {
+                    _musicService.RestoreWindow();
+                }
+            }
+        });
+    }
+
+    public void CloseAll()
+    {
+        RunOnUIThread(() =>
+        {
+            _minimizedByGroup.Clear();
+            _dockService.CloseDock();
+            _toolbarService.CloseToolbar();
+            _musicService.CloseWindow();
+            _annotationService?.ClearAllSessions();
+        });
+    }
+
+    private void RunOnUIThread(Action action)
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(() => action());
+        }
+        else
+        {
+            action();
+        }
+    }
+
+    private void OnWindowStateChanged(PresenterWindowKind kind)
+    {
+        WindowStateChanged?.Invoke(this, kind);
+    }
+}

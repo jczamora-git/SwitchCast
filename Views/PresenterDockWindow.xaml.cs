@@ -26,12 +26,16 @@ public sealed partial class PresenterDockWindow : Window
     private const uint SWP_SHOWWINDOW = 0x0040;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    private const int SW_MINIMIZE = 6;
+    private const int SW_RESTORE = 9;
+
     private AppWindow? _appWindow;
     private InputNonClientPointerSource? _nonClientPointerSource;
     private PresenterDockMenuWindow? _activeMenuWindow;
     private long _lastMenuClosedTicks;
     private readonly SubclassProc _subclassProc;
     private bool _isClosed;
+    private bool _isMinimized;
 
     public PresenterDockWindow()
     {
@@ -57,6 +61,37 @@ public sealed partial class PresenterDockWindow : Window
 
     internal bool IsClosingProgrammatically { get; set; }
 
+    public bool IsMinimized => _isMinimized;
+
+    public event EventHandler? Minimized;
+    public event EventHandler? Restored;
+
+    public void Minimize()
+    {
+        if (_appWindow?.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.Minimize();
+        }
+        else if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+        {
+            ShowWindow(WindowHandle, SW_MINIMIZE);
+        }
+    }
+
+    public void Restore()
+    {
+        if (_appWindow?.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.Restore();
+            Activate();
+        }
+        else if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+        {
+            ShowWindow(WindowHandle, SW_RESTORE);
+            SetForegroundWindow(WindowHandle);
+        }
+    }
+
     /// <summary>
     /// Helper method for XAML compiled binding: maps boolean to Visibility.
     /// </summary>
@@ -81,7 +116,7 @@ public sealed partial class PresenterDockWindow : Window
             {
                 presenter.IsAlwaysOnTop = true;
                 presenter.IsResizable = false;
-                presenter.IsMinimizable = false;
+                presenter.IsMinimizable = true;
                 presenter.IsMaximizable = false;
                 presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
             }
@@ -248,9 +283,9 @@ public sealed partial class PresenterDockWindow : Window
 
             double scale = dpi / 96.0;
 
-            // Baseline width: 730 DIPs (comfortable single row with music & cursor controls).
+            // Baseline width: 760 DIPs (comfortable single row with drawing, music & window controls).
             // Height: 52 DIPs for standard sources, 86 DIPs when secondary controls row (PowerPoint / Video) is active.
-            double widthDip = 730.0;
+            double widthDip = 760.0;
             double heightDip = isVideoActive ? 86.0 : 52.0;
 
             int pixelWidth = (int)Math.Round(widthDip * scale);
@@ -424,10 +459,29 @@ public sealed partial class PresenterDockWindow : Window
 
         if (args.DidPresenterChange || args.DidSizeChange)
         {
-            if (sender.Presenter is OverlappedPresenter presenter && presenter.State == OverlappedPresenterState.Maximized)
+            if (sender.Presenter is OverlappedPresenter presenter)
             {
-                presenter.Restore();
-                ApplyWindowSizingAndPosition(ViewModel.HasSecondaryRow, initialCenter: false);
+                if (presenter.State == OverlappedPresenterState.Maximized)
+                {
+                    presenter.Restore();
+                    ApplyWindowSizingAndPosition(ViewModel.HasSecondaryRow, initialCenter: false);
+                }
+                else if (presenter.State == OverlappedPresenterState.Minimized)
+                {
+                    if (!_isMinimized)
+                    {
+                        _isMinimized = true;
+                        Minimized?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+                else if (presenter.State == OverlappedPresenterState.Restored)
+                {
+                    if (_isMinimized)
+                    {
+                        _isMinimized = false;
+                        Restored?.Invoke(this, EventArgs.Empty);
+                    }
+                }
             }
         }
     }
@@ -642,4 +696,10 @@ public sealed partial class PresenterDockWindow : Window
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 }
