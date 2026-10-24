@@ -3,8 +3,8 @@
 ---
 
 ## Task Details
-- **Task**: SwitchCast v1.5.0 — OBS-Inspired GPU Rendering Implementation
-- **Date**: 2026-10-24T15:00:00+08:00 (UTC+8)
+- **Task**: SwitchCast v1.5.1 — OBS-Inspired GPU Rendering Implementation
+- **Date**: 2026-10-24T16:15:00+08:00 (UTC+8)
 - **Status**: Completed (GPU-resident Direct3D 11 presentation pipeline implemented, SwapChainPanel integrated into PresentationWindow, throttled preview readbacks, software fallback active and tested, 490 automated tests passing; 0 build warnings/errors)
 
 ---

@@ -7,16 +7,16 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.0
-- **Overall Status**: **GPU-Resident D3D11 Presentation Pipeline Implemented & Verified (DirectComposition swapchain, zero-copy native interop, throttled preview readbacks, automatic software fallback, 490 automated tests passing, 0 build warnings/errors)**
-- **Last Updated**: 2026-10-24T15:00:00+08:00 (UTC+8)
+- **Current Version**: v1.5.1
+- **Overall Status**: **Built, Packaged & Verified v1.5.1 (GPU-Resident D3D11 Presentation Pipeline with DirectComposition swapchain, zero-copy native interop, throttled preview readbacks, automatic software fallback, 490 automated tests passing, 0 build warnings/errors)**
+- **Last Updated**: 2026-10-24T16:15:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
 ### Implemented & Verified
-- [x] **SwitchCast v1.5.0 OBS-Inspired GPU-Resident Presentation Pipeline**:
+- [x] **SwitchCast v1.5.1 OBS-Inspired GPU-Resident Presentation Pipeline**:
   - Implemented zero-allocation COM vtable interop (`Services/Capture/Interop/NativeDirect3D11.cs`) for `ISwapChainPanelNative` (`63aad0b8-7c24-40ff-85a8-640d944cc325`), `IDirect3DDxgiInterfaceAccess`, `IDXGIFactory2`, `IDXGISwapChain1`, and `ID3D11Texture2D`.
   - Built `Direct3D11GpuPresentationRenderer`: manages DXGI composition swapchain attached to WinUI 3 `SwapChainPanel`, creates application-owned GPU staging texture, copies capture frames via `CopyResource`, and presents directly without CPU bitmap conversion.
   - Built `PresentationOutputRendererCoordinator`: dynamically routes frames to `Direct3D11GpuPresentationRenderer` when hardware is available and `EnableGpuPresentation` is true, with automatic zero-leak fallback to `Direct3D11PresentationRenderer` (SoftwareBitmap).

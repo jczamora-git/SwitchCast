@@ -1,12 +1,12 @@
 ; =====================================================================
 ; SwitchCast — Professional Windows Installation Wizard (Inno Setup 6)
-; Target Version: 1.5.0
+; Target Version: 1.5.1
 ; Architecture: Windows x64 (Unpackaged WinUI 3 / .NET 8 Self-Contained)
 ; Publisher: John Christopher King Zamora
 ; =====================================================================
 
 #define MyAppName "SwitchCast"
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "1.5.1"
 #define MyAppPublisher "John Christopher King Zamora"
 #define MyAppURL "https://switchcast.wasmer.app/"
 #define MyAppExeName "SwitchCast.exe"

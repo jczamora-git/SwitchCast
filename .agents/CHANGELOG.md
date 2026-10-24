@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## [v1.5.0 — OBS-Inspired GPU Rendering Implementation] - 2026-10-24
+## [v1.5.1 — OBS-Inspired GPU Rendering Implementation] - 2026-10-24
 
 ### Added (feat / graphics / direct3d11 / capture / presentation / telemetry)
 - **Direct3D 11 GPU-Resident Presentation Pipeline**:
