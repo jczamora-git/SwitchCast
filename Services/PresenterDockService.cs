@@ -14,12 +14,16 @@ public sealed class PresenterDockService : IPresenterDockService
 
     public bool IsMinimized => _window?.IsMinimized ?? false;
 
+    public bool IsAutoHidden => _window?.IsAutoHidden ?? false;
+
     public IntPtr DockWindowHandle => _window?.WindowHandle ?? IntPtr.Zero;
 
     public event EventHandler? DockOpened;
     public event EventHandler? DockClosed;
     public event EventHandler? DockMinimized;
     public event EventHandler? DockRestored;
+    public event EventHandler? DockAutoHidden;
+    public event EventHandler? DockRevealed;
     public event EventHandler? RequestShowDashboard;
 
     public void ShowDashboard()
@@ -48,12 +52,14 @@ public sealed class PresenterDockService : IPresenterDockService
             _window.Closed += OnWindowClosed;
             _window.Minimized += OnWindowMinimized;
             _window.Restored += OnWindowRestored;
+            _window.DockAutoHidden += OnWindowAutoHidden;
+            _window.DockRevealed += OnWindowRevealed;
             _window.Activate();
             DockOpened?.Invoke(this, EventArgs.Empty);
         }
         else
         {
-            if (_window.IsMinimized)
+            if (_window.IsMinimized || _window.IsAutoHidden)
             {
                 _window.Restore();
             }
@@ -107,6 +113,8 @@ public sealed class PresenterDockService : IPresenterDockService
             target.Closed -= OnWindowClosed;
             target.Minimized -= OnWindowMinimized;
             target.Restored -= OnWindowRestored;
+            target.DockAutoHidden -= OnWindowAutoHidden;
+            target.DockRevealed -= OnWindowRevealed;
             target.Close();
             DockClosed?.Invoke(this, EventArgs.Empty);
         }
@@ -122,7 +130,7 @@ public sealed class PresenterDockService : IPresenterDockService
 
         if (IsDockOpen)
         {
-            if (IsMinimized)
+            if (IsMinimized || IsAutoHidden)
             {
                 RestoreDock();
             }
@@ -151,5 +159,15 @@ public sealed class PresenterDockService : IPresenterDockService
     private void OnWindowRestored(object? sender, EventArgs e)
     {
         DockRestored?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnWindowAutoHidden(object? sender, EventArgs e)
+    {
+        DockAutoHidden?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnWindowRevealed(object? sender, EventArgs e)
+    {
+        DockRevealed?.Invoke(this, EventArgs.Empty);
     }
 }

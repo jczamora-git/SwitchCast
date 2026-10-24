@@ -33,6 +33,8 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         _dockService.DockClosed += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
         _dockService.DockMinimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
         _dockService.DockRestored += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+        _dockService.DockAutoHidden += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
+        _dockService.DockRevealed += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
 
         _toolbarService.Opened += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
         _toolbarService.Closed += (_, _) => OnWindowStateChanged(PresenterWindowKind.DrawingTools);
@@ -57,7 +59,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
     {
         PresenterWindowKind.SwitchDeck => !_dockService.IsDockOpen
             ? PresenterWindowState.Closed
-            : (_dockService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
+            : (_dockService.IsMinimized ? PresenterWindowState.Minimized : (_dockService.IsAutoHidden ? PresenterWindowState.AutoHidden : PresenterWindowState.Visible)),
 
         PresenterWindowKind.DrawingTools => !_toolbarService.IsOpen
             ? PresenterWindowState.Closed
@@ -72,11 +74,13 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
 
     public bool IsAnyWindowVisible =>
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Visible ||
+        GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.AutoHidden ||
         GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Visible ||
         GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Visible;
 
     public bool IsAnyWindowMinimized =>
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Minimized ||
+        GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.AutoHidden ||
         GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Minimized ||
         GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized;
 
@@ -87,7 +91,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
             switch (kind)
             {
                 case PresenterWindowKind.SwitchDeck:
-                    if (_dockService.IsMinimized) _dockService.RestoreDock();
+                    if (_dockService.IsMinimized || _dockService.IsAutoHidden) _dockService.RestoreDock();
                     else _dockService.ShowDock();
                     break;
                 case PresenterWindowKind.DrawingTools:
@@ -166,7 +170,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
             switch (kind)
             {
                 case PresenterWindowKind.SwitchDeck:
-                    if (_dockService.IsMinimized) _dockService.RestoreDock();
+                    if (_dockService.IsMinimized || _dockService.IsAutoHidden) _dockService.RestoreDock();
                     else _dockService.ToggleDock();
                     break;
                 case PresenterWindowKind.DrawingTools:

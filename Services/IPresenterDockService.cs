@@ -21,6 +21,11 @@ public interface IPresenterDockService
     bool IsMinimized { get; }
 
     /// <summary>
+    /// Gets whether the presenter dock window is currently in auto-hidden top-edge mode.
+    /// </summary>
+    bool IsAutoHidden { get; }
+
+    /// <summary>
     /// Event raised when the presenter dock window is opened.
     /// </summary>
     event EventHandler? DockOpened;
@@ -36,9 +41,19 @@ public interface IPresenterDockService
     event EventHandler? DockMinimized;
 
     /// <summary>
-    /// Event raised when the presenter dock window is restored from minimized.
+    /// Event raised when the presenter dock window is restored from minimized or auto-hidden.
     /// </summary>
     event EventHandler? DockRestored;
+
+    /// <summary>
+    /// Event raised when the presenter dock window enters top-edge auto-hidden state.
+    /// </summary>
+    event EventHandler? DockAutoHidden;
+
+    /// <summary>
+    /// Event raised when the presenter dock window temporarily slides down on hover.
+    /// </summary>
+    event EventHandler? DockRevealed;
 
     /// <summary>
     /// Opens or brings the presenter dock window to the foreground.

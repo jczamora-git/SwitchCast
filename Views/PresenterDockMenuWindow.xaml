@@ -195,31 +195,20 @@
                 <!-- ========================================================= -->
                 <!-- 3. MORE OPTIONS MENU VIEW                                 -->
                 <!-- ========================================================= -->
-                <StackPanel x:Name="MoreMenuPanel" Visibility="Collapsed" Spacing="3">
-                    <TextBlock Text="Presenter Actions"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               Foreground="{ThemeResource AppTextSecondaryBrush}"
-                               Margin="4,2,4,2" />
-                    <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" Margin="0,1" />
+                <ScrollViewer x:Name="MoreMenuScrollViewer"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              MaxHeight="460">
+                    <StackPanel x:Name="MoreMenuPanel" Visibility="Collapsed" Spacing="3">
+                        <TextBlock Text="Presenter Actions"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                   Margin="4,2,4,2" />
+                        <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" Margin="0,1" />
 
-                    <!-- Stop Live Presentation (Visible if presenting) -->
-                    <Button x:Name="StopPresentationButton"
-                            Click="OnStopPresentationClicked"
-                            Style="{StaticResource SubtleButtonStyle}"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Left"
-                            Padding="8,5">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE71A;" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Stop Live Presentation" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-
-                    <Rectangle x:Name="StopDivider" Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" Margin="0,1" />
-
-                    <!-- Video Audio Controls (Visible when active source is video) -->
-                    <StackPanel x:Name="VideoAudioPanel" Spacing="4" Padding="6,4">
+                        <!-- Video Audio Controls (Visible when active source is video) -->
+                        <StackPanel x:Name="VideoAudioPanel" Spacing="4" Padding="6,4">
                         <Grid>
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <FontIcon Glyph="{x:Bind ViewModel.MediaMuteButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
@@ -348,6 +337,7 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
+            </ScrollViewer>
 
                 <!-- ========================================================= -->
                 <!-- 4. BACKGROUND MUSIC MENU VIEW                             -->

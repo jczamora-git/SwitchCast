@@ -5,6 +5,7 @@ using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using SwitchCast.Models.Annotations;
 using SwitchCast.ViewModels;
@@ -14,7 +15,8 @@ using WinRT.Interop;
 namespace SwitchCast.Views;
 
 /// <summary>
-/// Independent floating WinUI 3 window hosting the live Drawing Tools toolbar.
+/// Independent vertical floating WinUI 3 tool window hosting the live Drawing Tools toolbar.
+/// Positioned by default vertically centered at the left edge of the presenter monitor.
 /// </summary>
 public sealed partial class AnnotationToolbarWindow : Window
 {
@@ -145,38 +147,18 @@ public sealed partial class AnnotationToolbarWindow : Window
             var windowSize = _appWindow?.Size ?? new SizeInt32(0, 0);
             if (windowSize.Width <= 0 || windowSize.Height <= 0) return;
 
-            var captionRect = new RectInt32(0, 0, windowSize.Width, windowSize.Height);
-            _nonClientPointerSource.SetRegionRects(NonClientRegionKind.Caption, new[] { captionRect });
+            // Set the top drag grip handle as caption for dragging
+            var transform = DragGripHeader.TransformToVisual(null);
+            var gripBounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, DragGripHeader.ActualWidth, DragGripHeader.ActualHeight));
 
-            // Make interactive controls passthrough for mouse clicks
-            var passthroughRects = new List<RectInt32>();
-            AddControlRect(passthroughRects, PointerButton, scale);
-            AddControlRect(passthroughRects, PencilButton, scale);
-            AddControlRect(passthroughRects, BallpenButton, scale);
-            AddControlRect(passthroughRects, HighlighterButton, scale);
-            AddControlRect(passthroughRects, EraserButton, scale);
+            var gripRect = new RectInt32(
+                (int)Math.Round(gripBounds.X * scale),
+                (int)Math.Round(gripBounds.Y * scale),
+                (int)Math.Round(gripBounds.Width * scale),
+                (int)Math.Round(gripBounds.Height * scale));
 
-            if (passthroughRects.Count > 0)
-            {
-                _nonClientPointerSource.SetRegionRects(NonClientRegionKind.Passthrough, passthroughRects.ToArray());
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    private void AddControlRect(List<RectInt32> rects, FrameworkElement element, double scale)
-    {
-        try
-        {
-            var transform = element.TransformToVisual(null);
-            var bounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
-            rects.Add(new RectInt32(
-                (int)Math.Round(bounds.X * scale),
-                (int)Math.Round(bounds.Y * scale),
-                (int)Math.Round(bounds.Width * scale),
-                (int)Math.Round(bounds.Height * scale)));
+            // Set caption strictly for the top drag grip, allowing all buttons to receive direct mouse input
+            _nonClientPointerSource.SetRegionRects(NonClientRegionKind.Caption, new[] { gripRect });
         }
         catch
         {
@@ -191,26 +173,35 @@ public sealed partial class AnnotationToolbarWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
-        int pixelWidth = (int)Math.Round(450.0 * scale);
-        int pixelHeight = (int)Math.Round(50.0 * scale);
+        // Slim vertical toolbar dimensions: 44 DIPs wide x 386 DIPs high
+        int pixelWidth = (int)Math.Round(44.0 * scale);
+        int pixelHeight = (int)Math.Round(386.0 * scale);
 
         _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
-        if (_lastSessionPosition.HasValue)
+        var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+
+        if (_lastSessionPosition.HasValue && GetMonitorInfo(hMonitor, ref info))
         {
-            _appWindow.Move(_lastSessionPosition.Value);
-        }
-        else
-        {
-            var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
-            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            if (GetMonitorInfo(hMonitor, ref info))
+            // Verify last position is within visible work area
+            int lastX = _lastSessionPosition.Value.X;
+            int lastY = _lastSessionPosition.Value.Y;
+            if (lastX >= info.rcWork.Left && lastX + pixelWidth <= info.rcWork.Right &&
+                lastY >= info.rcWork.Top && lastY + pixelHeight <= info.rcWork.Bottom)
             {
-                int workWidth = info.rcWork.Right - info.rcWork.Left;
-                int targetX = info.rcWork.Left + (workWidth - pixelWidth) / 2;
-                int targetY = info.rcWork.Top + (int)Math.Round(80.0 * scale);
-                _appWindow.Move(new PointInt32(targetX, targetY));
+                _appWindow.Move(new PointInt32(lastX, lastY));
+                return;
             }
+        }
+
+        // Default position: near LEFT edge of presenter monitor, vertically centered
+        if (GetMonitorInfo(hMonitor, ref info))
+        {
+            int workHeight = info.rcWork.Bottom - info.rcWork.Top;
+            int targetX = info.rcWork.Left + (int)Math.Round(16.0 * scale);
+            int targetY = info.rcWork.Top + Math.Max(16, (workHeight - pixelHeight) / 2);
+            _appWindow.Move(new PointInt32(targetX, targetY));
         }
     }
 
@@ -266,14 +257,16 @@ public sealed partial class AnnotationToolbarWindow : Window
         {
             var accentBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
             var subtleBrush = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+            var transparentBrush = new SolidColorBrush(Colors.Transparent);
+            var primaryTextBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
 
-            PointerButton.Background = ViewModel.IsPointerActive ? subtleBrush : new SolidColorBrush(Colors.Transparent);
-            PencilButton.Background = ViewModel.IsPencilActive ? subtleBrush : new SolidColorBrush(Colors.Transparent);
-            BallpenButton.Background = ViewModel.IsBallpenActive ? subtleBrush : new SolidColorBrush(Colors.Transparent);
-            HighlighterButton.Background = ViewModel.IsHighlighterActive ? subtleBrush : new SolidColorBrush(Colors.Transparent);
-            EraserButton.Background = ViewModel.IsEraserActive ? subtleBrush : new SolidColorBrush(Colors.Transparent);
+            SetToolButtonState(PointerButton, PointerIcon, ViewModel.IsPointerActive, accentBrush, subtleBrush, transparentBrush, primaryTextBrush);
+            SetToolButtonState(PencilButton, PencilIcon, ViewModel.IsPencilActive, accentBrush, subtleBrush, transparentBrush, primaryTextBrush);
+            SetToolButtonState(BallpenButton, BallpenIcon, ViewModel.IsBallpenActive, accentBrush, subtleBrush, transparentBrush, primaryTextBrush);
+            SetToolButtonState(HighlighterButton, HighlighterIcon, ViewModel.IsHighlighterActive, accentBrush, subtleBrush, transparentBrush, primaryTextBrush);
+            SetToolButtonState(EraserButton, EraserIcon, ViewModel.IsEraserActive, accentBrush, subtleBrush, transparentBrush, primaryTextBrush);
 
-            // Update color indicator
+            // Update color indicator swatch
             try
             {
                 var hex = ViewModel.ActiveColorHex;
@@ -294,6 +287,31 @@ public sealed partial class AnnotationToolbarWindow : Window
         }
     }
 
+    private static void SetToolButtonState(
+        Button button,
+        FontIcon icon,
+        bool isActive,
+        Brush accentBrush,
+        Brush subtleBrush,
+        Brush transparentBrush,
+        Brush primaryTextBrush)
+    {
+        if (isActive)
+        {
+            button.Background = subtleBrush;
+            button.BorderBrush = accentBrush;
+            button.BorderThickness = new Thickness(1.5);
+            icon.Foreground = accentBrush;
+        }
+        else
+        {
+            button.Background = transparentBrush;
+            button.BorderBrush = transparentBrush;
+            button.BorderThickness = new Thickness(1);
+            icon.Foreground = primaryTextBrush;
+        }
+    }
+
     private void OnPointerClicked(object sender, RoutedEventArgs e) => ViewModel.SelectToolCommand.Execute("Pointer");
     private void OnPencilClicked(object sender, RoutedEventArgs e) => ViewModel.SelectToolCommand.Execute("Pencil");
     private void OnBallpenClicked(object sender, RoutedEventArgs e) => ViewModel.SelectToolCommand.Execute("Ballpen");
@@ -304,6 +322,7 @@ public sealed partial class AnnotationToolbarWindow : Window
     private void OnColorYellowClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#FFCC00");
     private void OnColorGreenClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#34C759");
     private void OnColorBlueClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#007AFF");
+    private void OnColorPurpleClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#AF52DE");
     private void OnColorWhiteClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#FFFFFF");
     private void OnColorBlackClicked(object sender, RoutedEventArgs e) => ViewModel.SelectColorCommand.Execute("#1C1C1E");
 
@@ -341,45 +360,18 @@ public sealed partial class AnnotationToolbarWindow : Window
     }
 
     #region Win32 P/Invoke
-    private const int GWL_STYLE = -16;
-    private const long WS_MAXIMIZEBOX = 0x00010000L;
-    private const long WS_THICKFRAME = 0x00040000L;
-    private const uint SC_MAXIMIZE = 0xF030;
-    private const uint SC_SIZE = 0xF000;
-    private const uint MF_BYCOMMAND = 0x00000000;
-    private const int SW_MINIMIZE = 6;
-    private const int SW_RESTORE = 9;
-    private const uint SWP_NOMOVE = 0x0002;
-    private const uint SWP_NOSIZE = 0x0001;
-    private const uint SWP_SHOWWINDOW = 0x0040;
-    private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-    private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MONITORINFO
-    {
-        public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
-        public uint dwFlags;
-    }
-
-    private delegate IntPtr SUBCLASSPROC(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool DeleteMenu(IntPtr hMenu, uint uPosition, uint uFlags);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
-
-    [DllImport("user32.dll")]
-    private static extern bool DeleteMenu(IntPtr hMenu, uint uPosition, uint uFlags);
 
     [DllImport("comctl32.dll", SetLastError = true)]
     private static extern bool SetWindowSubclass(IntPtr hWnd, SUBCLASSPROC pfnSubclass, UIntPtr uIdSubclass, IntPtr dwRefData);
@@ -394,21 +386,57 @@ public sealed partial class AnnotationToolbarWindow : Window
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsWindow(IntPtr hWnd);
-
-    [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    private delegate IntPtr SUBCLASSPROC(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData);
+
+    private const int GWL_STYLE = -16;
+    private const uint WS_MAXIMIZEBOX = 0x00010000;
+    private const uint WS_THICKFRAME = 0x00040000;
+    private const uint SC_MAXIMIZE = 0xF030;
+    private const uint SC_SIZE = 0xF000;
+    private const uint MF_BYCOMMAND = 0x00000000;
+
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_SHOWWINDOW = 0x0040;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int SW_MINIMIZE = 6;
+    private const int SW_RESTORE = 9;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
     #endregion
 }

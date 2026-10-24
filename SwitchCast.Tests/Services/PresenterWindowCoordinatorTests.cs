@@ -178,10 +178,43 @@ public class PresenterWindowCoordinatorTests
         _dockServiceMock.Raise(d => d.DockOpened += null, EventArgs.Empty);
         Assert.Equal(PresenterWindowKind.SwitchDeck, lastChangedKind);
 
+        _dockServiceMock.Raise(d => d.DockAutoHidden += null, EventArgs.Empty);
+        Assert.Equal(PresenterWindowKind.SwitchDeck, lastChangedKind);
+
+        _dockServiceMock.Raise(d => d.DockRevealed += null, EventArgs.Empty);
+        Assert.Equal(PresenterWindowKind.SwitchDeck, lastChangedKind);
+
         _toolbarServiceMock.Raise(t => t.Opened += null, EventArgs.Empty);
         Assert.Equal(PresenterWindowKind.DrawingTools, lastChangedKind);
 
         _musicServiceMock.Raise(m => m.Opened += null, EventArgs.Empty);
         Assert.Equal(PresenterWindowKind.MusicPlayer, lastChangedKind);
+    }
+
+    [Fact]
+    public void GetWindowState_ReturnsAutoHidden_WhenDockIsAutoHidden()
+    {
+        _dockServiceMock.SetupGet(d => d.IsDockOpen).Returns(true);
+        _dockServiceMock.SetupGet(d => d.IsMinimized).Returns(false);
+        _dockServiceMock.SetupGet(d => d.IsAutoHidden).Returns(true);
+
+        var coordinator = CreateCoordinator();
+
+        Assert.Equal(PresenterWindowState.AutoHidden, coordinator.GetWindowState(PresenterWindowKind.SwitchDeck));
+        Assert.True(coordinator.IsAnyWindowVisible);
+        Assert.True(coordinator.IsAnyWindowMinimized);
+    }
+
+    [Fact]
+    public void ShowWindow_RestoresDock_WhenDockIsAutoHidden()
+    {
+        _dockServiceMock.SetupGet(d => d.IsDockOpen).Returns(true);
+        _dockServiceMock.SetupGet(d => d.IsMinimized).Returns(false);
+        _dockServiceMock.SetupGet(d => d.IsAutoHidden).Returns(true);
+
+        var coordinator = CreateCoordinator();
+        coordinator.ShowWindow(PresenterWindowKind.SwitchDeck);
+
+        _dockServiceMock.Verify(d => d.RestoreDock(), Times.Once);
     }
 }

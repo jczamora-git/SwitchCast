@@ -141,16 +141,14 @@ public sealed partial class PresenterDockMenuWindow : Window
             case PresenterDockMenuType.MoreOptions:
             default:
                 MoreMenuPanel.Visibility = Visibility.Visible;
-                StopPresentationButton.Visibility = _viewModel.IsPresenting ? Visibility.Visible : Visibility.Collapsed;
-                StopDivider.Visibility = _viewModel.IsPresenting ? Visibility.Visible : Visibility.Collapsed;
                 VideoAudioPanel.Visibility = _viewModel.IsActiveSourceVideo ? Visibility.Visible : Visibility.Collapsed;
                 AudioDivider.Visibility = _viewModel.IsActiveSourceVideo ? Visibility.Visible : Visibility.Collapsed;
 
-                desiredWidthDip = 225.0;
-                double baseHeight = _viewModel.IsPresenting ? 170.0 : 125.0;
+                desiredWidthDip = 230.0;
+                double baseHeight = 250.0;
                 if (_viewModel.IsActiveSourceVideo)
                 {
-                    baseHeight += 58.0;
+                    baseHeight += 60.0;
                 }
                 desiredHeightDip = baseHeight;
                 break;
@@ -200,6 +198,12 @@ public sealed partial class PresenterDockMenuWindow : Window
 
         int spacingPx = (int)Math.Round(4.0 * scale);
         int marginPx = (int)Math.Round(8.0 * scale);
+
+        int maxWorkHeight = (info.rcWork.Bottom - info.rcWork.Top) - (marginPx * 2);
+        if (menuHeightPx > maxWorkHeight)
+        {
+            menuHeightPx = maxWorkHeight;
+        }
 
         var (targetX, targetY) = PresenterDockMenuPositioner.CalculatePosition(
             pt.X,

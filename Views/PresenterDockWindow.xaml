@@ -43,28 +43,34 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
-                Padding="6,4"
-                Margin="0">
+                Padding="6,4,6,2"
+                Margin="0"
+                PointerEntered="OnDockPointerEntered"
+                PointerExited="OnDockPointerExited">
             
-            <StackPanel Spacing="3" VerticalAlignment="Center">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
                 <!-- ========================================================= -->
                 <!-- PRIMARY TOOLBAR ROW                                       -->
                 <!-- ========================================================= -->
                 <Grid x:Name="PrimaryToolbarGrid" ColumnSpacing="4" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
-                        <!-- Status Badge Pill -->
+                        <!-- Status Badge Pill (Col 0) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- Source Navigation (Prev, Dropdown, Next) -->
+                        <!-- Source Navigation (Prev, Dropdown, Next) (Col 1) -->
                         <ColumnDefinition Width="*" />
-                        <!-- Mode Selector (A+L / A / L) -->
+                        <!-- Mode Selector (A+L / A / L) (Col 2) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- Subtle Divider -->
+                        <!-- Subtle Divider (Col 3) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- Live Action Controls (Pause, Blackout, Stop, Fullscreen) -->
+                        <!-- Live Action Controls (Col 4) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- More Actions -->
+                        <!-- Subtle Divider (Col 5) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- Window Controls (Close) -->
+                        <!-- More Actions (Col 6) -->
+                        <ColumnDefinition Width="Auto" />
+                        <!-- Subtle Divider (Col 7) -->
+                        <ColumnDefinition Width="Auto" />
+                        <!-- Window Controls (Minimize / Auto-Hide, Close) (Col 8) -->
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -143,7 +149,7 @@
                     <!-- Subtle Divider -->
                     <Rectangle Grid.Column="3" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
-                    <!-- Live Action Controls -->
+                    <!-- Live Action Controls (Stop button removed; primary Stop & Close is Window Close) -->
                     <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <!-- Video Mute / Unmute (Visible in primary row when video is active) -->
                         <Button Command="{x:Bind ViewModel.ToggleMediaMuteCommand}"
@@ -169,14 +175,6 @@
                             <FontIcon Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" />
                         </Button>
 
-                        <!-- Stop Presenting -->
-                        <Button Command="{x:Bind ViewModel.StopPresentationCommand}"
-                                IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"
-                                Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Stop Live Presentation (Ctrl+Shift+S)">
-                            <FontIcon Glyph="&#xE71A;" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                        </Button>
-
                         <!-- Fullscreen Toggle (Presentation Output) -->
                         <Button Command="{x:Bind ViewModel.ToggleFullscreenCommand}"
                                 IsEnabled="{x:Bind ViewModel.CanToggleFullscreen, Mode=OneWay}"
@@ -192,7 +190,7 @@
                             <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                         </Button>
 
-                        <!-- Music &amp; Playlists Launcher -->
+                        <!-- Music & Playlists Launcher -->
                         <Button x:Name="ExpandedMusicButton"
                                 Command="{x:Bind ViewModel.OpenMusicPlayerCommand}"
                                 Style="{StaticResource DockIconButtonStyle}"
@@ -214,25 +212,31 @@
                         </Button>
                     </StackPanel>
 
-                    <!-- More Actions (Opens External Dropdown Menu) -->
+                    <!-- Subtle Divider separating Live Tools from More Actions -->
+                    <Rectangle Grid.Column="5" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                    <!-- More Actions (Distinct horizontal ellipsis overflow menu) -->
                     <Button x:Name="ExpandedMoreButton"
-                            Grid.Column="5"
+                            Grid.Column="6"
                             Click="OnMoreOptionsClicked"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="More Options">
+                            ToolTipService.ToolTip="Presenter Actions &amp; Tools (More Options)">
                         <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Button>
 
-                    <!-- Window Controls (Minimize, Close) -->
-                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                    <!-- Subtle Divider separating More Actions from Window Controls -->
+                    <Rectangle Grid.Column="7" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                    <!-- Window Controls (Auto-Hide to edge & Primary Stop/Close) -->
+                    <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Command="{x:Bind ViewModel.MinimizeDockCommand}"
                                 Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Minimize SwitchDeck">
+                                ToolTipService.ToolTip="Auto-Hide SwitchDeck to Screen Edge">
                             <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Button>
                         <Button Command="{x:Bind ViewModel.CloseDockCommand}"
                                 Style="{StaticResource DockIconButtonStyle}"
-                                ToolTipService.ToolTip="Close Presenter Dock (Ctrl+Shift+D)">
+                                ToolTipService.ToolTip="Stop Presentation &amp; Close SwitchDeck">
                             <FontIcon Glyph="&#xE8BB;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Button>
                     </StackPanel>
@@ -354,6 +358,18 @@
                                VerticalAlignment="Center"
                                Margin="0,0,4,0" />
                 </Grid>
+
+                <!-- Bottom Reveal Handle Tab (Auto-Hide Edge Trigger) -->
+                <Border x:Name="RevealHandleTab"
+                        Height="8"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Padding="0,1"
+                        Background="Transparent"
+                        ToolTipService.ToolTip="SwitchDeck (Hover to Reveal)"
+                        PointerEntered="OnRevealHandlePointerEntered">
+                    <Border Width="36" Height="3" CornerRadius="1.5" Background="{ThemeResource TextFillColorTertiaryBrush}" Opacity="0.5" />
+                </Border>
             </StackPanel>
         </Border>
     </Grid>

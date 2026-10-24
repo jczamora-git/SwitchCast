@@ -589,38 +589,63 @@ public sealed partial class PresentationWindow : Window
         }
     }
 
-    private void OnAnnotationPointerReleased(object sender, PointerRoutedEventArgs e)
+    private void CommitInProgressStroke()
     {
-        AnnotationCanvas.ReleasePointerCapture(e.Pointer);
-
         if (_inProgressStroke is not null)
         {
-            _inProgressStroke.RecomputeBounds();
-            _annotationService?.AddStroke(_inProgressStroke);
+            var stroke = _inProgressStroke;
             _inProgressStroke = null;
             _inProgressPolyline = null;
+
+            if (stroke.Points.Count > 0)
+            {
+                // Single-click / dot support: add microscopic offset so round line caps render cleanly as a dot
+                if (stroke.Points.Count == 1)
+                {
+                    stroke.AddPoint(new AnnotationPoint(stroke.Points[0].X + 0.0001, stroke.Points[0].Y + 0.0001));
+                }
+                stroke.RecomputeBounds();
+                _annotationService?.AddStroke(stroke);
+            }
+        }
+    }
+
+    private void OnAnnotationPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        CommitInProgressStroke();
+
+        try
+        {
+            AnnotationCanvas.ReleasePointerCapture(e.Pointer);
+        }
+        catch
+        {
         }
     }
 
     private void OnAnnotationPointerCanceled(object sender, PointerRoutedEventArgs e)
     {
-        AnnotationCanvas.ReleasePointerCapture(e.Pointer);
         if (_inProgressPolyline is not null)
         {
             AnnotationCanvas.Children.Remove(_inProgressPolyline);
-            _inProgressStroke = null;
-            _inProgressPolyline = null;
+        }
+        _inProgressStroke = null;
+        _inProgressPolyline = null;
+
+        try
+        {
+            AnnotationCanvas.ReleasePointerCapture(e.Pointer);
+        }
+        catch
+        {
         }
     }
 
     private void OnAnnotationPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
-        if (_inProgressPolyline is not null)
-        {
-            AnnotationCanvas.Children.Remove(_inProgressPolyline);
-            _inProgressStroke = null;
-            _inProgressPolyline = null;
-        }
+        // When pointer capture is lost (e.g. released outside window or window lost focus),
+        // safely finalize and commit the drawn stroke if it has valid points
+        CommitInProgressStroke();
     }
 
     private void OnAnnotationCanvasSizeChanged(object sender, SizeChangedEventArgs e)

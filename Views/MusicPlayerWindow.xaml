@@ -43,23 +43,29 @@
                     <RowDefinition Height="Auto" />
                     <!-- Transport & Volume Controls -->
                     <RowDefinition Height="Auto" />
-                    <!-- Playlist Selection & Tracks -->
-                    <RowDefinition Height="*" />
+                    <!-- Playlist Selection & Tracks (Expands when window resized) -->
+                    <RowDefinition Height="*" MinHeight="0" />
                 </Grid.RowDefinitions>
 
                 <!-- Row 0: Window Header -->
-                <Grid Grid.Row="0">
+                <Grid Grid.Row="0" x:Name="HeaderRowGrid">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE8D6;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
+                        <FontIcon Glyph="&#xE8D6;" FontSize="12" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="Music &amp; Playlists" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <!-- Toggle Playlist Section button -->
+                        <Button Click="OnTogglePlaylistVisibilityClicked"
+                                Style="{StaticResource PlayerIconButtonStyle}"
+                                ToolTipService.ToolTip="Toggle Playlist View">
+                            <FontIcon Glyph="&#xE8FD;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Button>
                         <Button Command="{x:Bind ViewModel.MinimizeCommand}" Style="{StaticResource PlayerIconButtonStyle}" ToolTipService.ToolTip="Minimize">
                             <FontIcon Glyph="&#xE921;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Button>
@@ -171,8 +177,8 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Row 4: Playlist Selector & Tracks List -->
-                <Grid Grid.Row="4" RowSpacing="4">
+                <!-- Row 4: Playlist Selector & Tracks List (Collapsible / Resizable) -->
+                <Grid x:Name="PlaylistContainerGrid" Grid.Row="4" RowSpacing="4" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -194,8 +200,7 @@
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="4"
-                            MinHeight="80"
-                            MaxHeight="120">
+                            MinHeight="60">
                         <ListView ItemsSource="{x:Bind ViewModel.ActivePlaylistTracks, Mode=OneWay}"
                                   SelectionMode="None"
                                   IsItemClickEnabled="True"

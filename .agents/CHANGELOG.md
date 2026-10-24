@@ -7,6 +7,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — Modular Presenter Workspace Refinements & Bug Fixes] - 2026-10-24
+
+### Fixed (fix / annotations / winui3 / pointer / positioning / ux)
+- **Annotation Stroke Disappearance Bug (`Views/PresentationWindow.xaml.cs`)**:
+  - Resolved race condition where calling `ReleasePointerCapture()` synchronously triggered `OnAnnotationPointerCaptureLost`, clearing `_inProgressStroke = null` and removing the active polyline shape before committing the stroke to `IAnnotationService`.
+  - Implemented `CommitInProgressStroke()` committing valid strokes prior to releasing capture and persisting single-click point dots (`stroke.AddPoint(offset)`).
+- **Drawing Toolbar Controls Functional Fix (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**:
+  - Confined Windows non-client caption drag regions strictly to `DragGripHeader`, preventing title bar drag gestures from intercepting clicks on tool buttons, color swatches, thickness sliders, undo/redo, clear all, and flyouts.
+- **Vertical Adobe-Style Drawing Toolbar Redesign (`Views/AnnotationToolbarWindow.xaml`, `AnnotationToolbarWindow.xaml.cs`)**:
+  - Rebuilt toolbar into a narrow (~44 DIPs wide x 386 DIPs high) vertical floating toolbar positioned at the center-left work area of the presenter monitor (`X = rcWork.Left + 16, Y = rcWork.Top + (rcWork.Height - Height) / 2`).
+  - Added distinct active tool border indicators and right-opening flyout popovers (`Placement="RightEdgeAlignedTop"`).
+- **Resizable Lower-Right Music Mini-Player (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`)**:
+  - Repositioned Music window to lower-right corner of presenter monitor (`X = rcWork.Right - width - 20, Y = rcWork.Bottom - height - 20`).
+  - Enabled native window resizing (`presenter.IsResizable = true`, `WS_THICKFRAME`, and `WM_GETMINMAXINFO` clamping to min 320x175 DIPs).
+  - Added responsive reflow layout with collapsible playlist view and vertical track scrolling without interrupting playback.
+- **SwitchDeck Top-Center Placement & Auto-Hide Hover-to-Reveal (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
+  - Defaulted SwitchDeck to top-center of presenter monitor (`X = rcWork.Left + (workWidth - width) / 2, Y = rcWork.Top + 12`).
+  - Preserved user manual drag coordinates across presentation updates.
+  - Added `PresenterWindowState.AutoHidden` state: clicking Minimize slides the dock upward into the top edge leaving a sleek bottom pull handle (`RevealHandleTab`); hovering over the handle for 100ms slides it down smoothly; leaving the dock collapses it after 450ms.
+- **Visual Hierarchy & Stop Presentation Redundancy Removal (`Views/PresenterDockWindow.xaml`, `Views/PresenterDockMenuWindow.xaml`)**:
+  - Replaced duplicate Stop button with a clean hierarchy: horizontal ellipsis (`...`) for More, minus icon (`&#xE921;`) for Auto-Hide, and X (`&#xE8BB;`) for primary Stop & Close with existing confirmation prompt.
+  - Wrapped Presenter Actions in `ScrollViewer` and clamped menu heights against monitor work area to eliminate clipping on compact displays.
+- **Automated Tests**:
+  - Added unit test cases for `AutoHidden` state transitions, `ShowWindow` restoration, and coordinator event propagation (518 automated tests passing).
+
 ## [Unreleased — Modular Presenter Workspace & Live Annotations] - 2026-10-24
 
 ### Added (feat / presenter / annotations / music / winui3 / mvvm)
