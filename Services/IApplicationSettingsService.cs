@@ -71,4 +71,9 @@ public interface IApplicationSettingsService
     /// Updates background music audio mute state and persists to storage.
     /// </summary>
     Task SetBackgroundMusicMutedAsync(bool isMuted);
+
+    /// <summary>
+    /// Updates whether experimental Direct3D 11 GPU-resident presentation is enabled and persists to storage.
+    /// </summary>
+    Task SetEnableGpuPresentationAsync(bool enabled);
 }

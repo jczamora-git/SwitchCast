@@ -167,4 +167,10 @@ public class ApplicationSettingsService : IApplicationSettingsService
         CurrentSettings.IsBackgroundMusicMuted = isMuted;
         await SaveSettingsAsync().ConfigureAwait(false);
     }
+
+    public async Task SetEnableGpuPresentationAsync(bool enabled)
+    {
+        CurrentSettings.EnableGpuPresentation = enabled;
+        await SaveSettingsAsync().ConfigureAwait(false);
+    }
 }

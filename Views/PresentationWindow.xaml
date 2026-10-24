@@ -88,15 +88,24 @@
             </Grid>
 
             <!-- LAYER 2: Live Screen Capture Video Canvas (Window / Display) -->
-            <Grid Visibility="{x:Bind ViewModel.ScreenCaptureVisibility, Mode=OneWay}"
+            <Grid x:Name="ScreenCaptureContainer"
+                  Visibility="{x:Bind ViewModel.ScreenCaptureVisibility, Mode=OneWay}"
                   Background="#000000"
                   HorizontalAlignment="Stretch"
-                  VerticalAlignment="Stretch">
+                  VerticalAlignment="Stretch"
+                  SizeChanged="OnScreenCaptureContainerSizeChanged">
                 <Image x:Name="PresentationOutputImage"
+                       Visibility="{x:Bind ViewModel.SoftwareOutputVisibility, Mode=OneWay}"
                        Source="{x:Bind ViewModel.PresentationImageSource, Mode=OneWay}"
                        Stretch="Uniform"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />
+
+                <!-- GPU Direct3D 11 Presentation SwapChainPanel -->
+                <SwapChainPanel x:Name="PresentationSwapChainPanel"
+                                Visibility="{x:Bind ViewModel.GpuOutputVisibility, Mode=OneWay}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
             </Grid>
 
             <!-- LAYER 3: Direct Image Presentation Canvas -->

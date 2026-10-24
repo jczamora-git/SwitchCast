@@ -180,7 +180,7 @@ public partial class App : Application
         services.AddSingleton<IWindowActivationService, Win32WindowActivationService>();
         services.AddSingleton<IPresentationWindowService, PresentationWindowService>();
         services.AddSingleton<IExternalDisplayService, ExternalDisplayService>();
-        services.AddSingleton<IPresentationOutputRenderer, Direct3D11PresentationRenderer>();
+        services.AddSingleton<IPresentationOutputRenderer, PresentationOutputRendererCoordinator>();
         services.AddSingleton<IPresentationCoordinator, PresentationCoordinator>();
         services.AddSingleton<IPresenterDockService, PresenterDockService>();
         services.AddSingleton<IHotkeyService, Win32HotkeyService>();

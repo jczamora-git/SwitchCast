@@ -956,6 +956,35 @@
 
                             <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
 
+                            <!-- EXPERIMENTAL GPU PRESENTATION TOGGLE ROW -->
+                            <Grid ColumnSpacing="16" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="GPU-Resident Presentation"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                        <Border Background="{ThemeResource AppAccentBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                            <TextBlock Text="EXPERIMENTAL" FontSize="9" FontWeight="Bold" Foreground="White" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Eliminates mandatory GPU-to-CPU bitmap conversions by presenting capture frames directly via Direct3D 11 swapchain composition. Automatically falls back to SoftwareBitmap compatibility if hardware initialization fails."
+                                               FontSize="11"
+                                               Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1"
+                                              IsOn="{x:Bind ViewModel.EnableGpuPresentation, Mode=TwoWay}"
+                                              OnContent=""
+                                              OffContent="" />
+                            </Grid>
+
+                            <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
+
                             <!-- PERFORMANCE DIAGNOSTICS TOGGLE ROW -->
                             <Grid ColumnSpacing="16" VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
@@ -1159,6 +1188,21 @@
                                             <StackPanel Spacing="10">
                                                 <TextBlock Text="PRESENTATION &amp; CAPTURE" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppTextSecondaryBrush}" CharacterSpacing="50" />
 
+                                                <!-- Presentation Pipeline -->
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="1">
+                                                        <TextBlock Text="Presentation Pipeline" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                                        <TextBlock Text="Active presentation rendering path" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePresentationPipelineText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
+
                                                 <!-- Presentation Output FPS -->
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions>
@@ -1230,6 +1274,25 @@
                                                         <TextBlock Text="Transition between queued sources" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SourceSwitchLatencyText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
+
+                                                <!-- GPU Copied / Presented / Readbacks -->
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="1">
+                                                        <TextBlock Text="GPU Presented / Preview Readbacks" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                                        <TextBlock Text="Hardware Present operations vs CPU readbacks" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                        <TextBlock Text="{x:Bind ViewModel.LiveGpuFramesPresentedText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                                        <TextBlock Text="/" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="{x:Bind ViewModel.LivePreviewReadbacksText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                    </StackPanel>
                                                 </Grid>
 
                                             </StackPanel>

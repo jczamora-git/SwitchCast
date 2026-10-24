@@ -33,7 +33,16 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
 
     public bool IsFrozen => _isFrozen;
 
+    public bool IsGpuPresentationActive => false;
+
+    public void RegisterSwapChainPanel(object? panel)
+    {
+        // Software renderer uses SoftwareBitmapSource
+    }
+
     public event EventHandler? FrameRenderCompleted;
+
+    public event EventHandler<(int Width, int Height)>? ContentSizeChanged;
 
     /// <summary>
     /// Renders a thread-safe ref-counted bitmap to the presentation output surface with non-blocking UI dispatch and generation validation.
@@ -78,6 +87,7 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
                 if (!_isDisposed && !_isFrozen && (targetGen == 0 || targetGen >= Volatile.Read(ref _currentGeneration)))
                 {
                     await _softwareBitmapSource.SetBitmapAsync(sharedBitmap.Bitmap);
+                    ContentSizeChanged?.Invoke(this, (sharedBitmap.Bitmap.PixelWidth, sharedBitmap.Bitmap.PixelHeight));
                     _metricsService?.RecordOutputFramePresented();
                 }
             }
@@ -140,11 +150,13 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
                         bitmap.BitmapAlphaMode == BitmapAlphaMode.Premultiplied)
                     {
                         await _softwareBitmapSource.SetBitmapAsync(bitmap);
+                        ContentSizeChanged?.Invoke(this, (bitmap.PixelWidth, bitmap.PixelHeight));
                     }
                     else if (bitmap.BitmapPixelFormat == BitmapPixelFormat.Bgra8)
                     {
                         using var converted = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
                         await _softwareBitmapSource.SetBitmapAsync(converted);
+                        ContentSizeChanged?.Invoke(this, (converted.PixelWidth, converted.PixelHeight));
                     }
                     else
                     {

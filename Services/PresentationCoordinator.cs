@@ -152,6 +152,8 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _outputRenderer.FrameRenderCompleted += OnOutputRendererFrameRenderCompleted;
         }
 
+        _outputRenderer.ContentSizeChanged += (s, e) => ContentSizeChanged?.Invoke(this, e);
+
         _presentationWindowService.WindowOpened += (s, e) => OnPropertyChanged(nameof(IsOutputWindowOpen));
         _presentationWindowService.WindowClosed += OnWindowClosed;
     }
@@ -244,6 +246,16 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         _captureCoordinator.SetCursorCaptureEnabled(show);
         OnPropertyChanged(nameof(ShowPresentationCursor));
     }
+
+    public bool IsGpuPresentationActive => _outputRenderer.IsGpuPresentationActive;
+
+    public void RegisterPresentationPanel(object? panel)
+    {
+        _outputRenderer.RegisterSwapChainPanel(panel);
+        OnPropertyChanged(nameof(IsGpuPresentationActive));
+    }
+
+    public event EventHandler<(int Width, int Height)>? ContentSizeChanged;
 
     public async Task OpenOutputWindowAsync()
     {
@@ -1121,7 +1133,11 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
 
         try
         {
-            if (e.SharedBitmap is not null)
+            if (_outputRenderer.IsGpuPresentationActive && e.Frame is not null)
+            {
+                _ = _outputRenderer.RenderFrameAsync(e.Frame);
+            }
+            else if (e.SharedBitmap is not null)
             {
                 _ = _outputRenderer.RenderSharedBitmapAsync(e.SharedBitmap, e.Generation);
             }

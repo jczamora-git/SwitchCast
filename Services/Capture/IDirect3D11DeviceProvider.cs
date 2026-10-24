@@ -20,6 +20,11 @@ public interface IDirect3D11DeviceProvider : IDisposable
     nint NativeDevicePointer { get; }
 
     /// <summary>
+    /// Gets the native Direct3D 11 immediate device context pointer.
+    /// </summary>
+    nint NativeContextPointer { get; }
+
+    /// <summary>
     /// Gets the currently active rendering mode.
     /// </summary>
     RenderingMode ActiveMode { get; }

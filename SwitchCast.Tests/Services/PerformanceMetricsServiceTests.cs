@@ -125,4 +125,53 @@ public class PerformanceMetricsServiceTests
 
         Assert.True(snapshot.ProcessCpuPercent >= 0.0 && snapshot.ProcessCpuPercent <= 100.0);
     }
+
+    [Fact]
+    public void GpuFrameCounters_IncrementCorrectly()
+    {
+        var service = new PerformanceMetricsService();
+
+        service.SetGpuPresentationActive(true);
+        service.RecordGpuFrameCopied();
+        service.RecordGpuFrameCopied();
+        service.RecordGpuFrameSubmitted();
+        service.RecordGpuPresentCompleted();
+        service.RecordPreviewReadback();
+        service.RecordGpuRenderFailure();
+        service.RecordSoftwareFallbackActivated();
+
+        var snapshot = service.GetCurrentSnapshot();
+        Assert.True(snapshot.IsGpuPresentationActive);
+        Assert.Equal(2, snapshot.GpuFramesCopied);
+        Assert.Equal(1, snapshot.GpuFramesSubmitted);
+        Assert.Equal(1, snapshot.GpuPresentsCompleted);
+        Assert.Equal(1, snapshot.PreviewReadbacks);
+        Assert.Equal(1, snapshot.GpuRenderFailures);
+        Assert.Equal(1, snapshot.SoftwareFallbackActivations);
+    }
+
+    [Fact]
+    public void Reset_ClearsGpuCounters()
+    {
+        var service = new PerformanceMetricsService();
+
+        service.SetGpuPresentationActive(true);
+        service.RecordGpuFrameCopied();
+        service.RecordGpuFrameSubmitted();
+        service.RecordGpuPresentCompleted();
+        service.RecordPreviewReadback();
+        service.RecordGpuRenderFailure();
+        service.RecordSoftwareFallbackActivated();
+
+        service.Reset();
+
+        var snapshot = service.GetCurrentSnapshot();
+        Assert.False(snapshot.IsGpuPresentationActive);
+        Assert.Equal(0, snapshot.GpuFramesCopied);
+        Assert.Equal(0, snapshot.GpuFramesSubmitted);
+        Assert.Equal(0, snapshot.GpuPresentsCompleted);
+        Assert.Equal(0, snapshot.PreviewReadbacks);
+        Assert.Equal(0, snapshot.GpuRenderFailures);
+        Assert.Equal(0, snapshot.SoftwareFallbackActivations);
+    }
 }

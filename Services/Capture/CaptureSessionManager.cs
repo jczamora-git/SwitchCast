@@ -14,6 +14,7 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
 {
     private readonly object _syncLock = new();
     private readonly Performance.IPerformanceMetricsService? _metricsService;
+    private readonly IApplicationSettingsService? _settingsService;
     private GraphicsCaptureItem? _item;
     private Direct3D11CaptureFramePool? _framePool;
     private GraphicsCaptureSession? _session;
@@ -24,10 +25,14 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
     private int _isProcessingFrame;
     private long _sessionGeneration;
     private bool _isCursorCaptureEnabled = true;
+    private long _lastPreviewReadbackTimestamp;
 
-    public CaptureSessionManager(Performance.IPerformanceMetricsService? metricsService = null)
+    public CaptureSessionManager(
+        Performance.IPerformanceMetricsService? metricsService = null,
+        IApplicationSettingsService? settingsService = null)
     {
         _metricsService = metricsService;
+        _settingsService = settingsService;
     }
 
     public event EventHandler<FrameArrivedEventArgs>? FrameArrived;
@@ -249,15 +254,84 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
                     }
                 }
 
+                bool isGpuPresentationEnabled = _settingsService?.CurrentSettings.EnableGpuPresentation == true &&
+                    _settingsService?.CurrentSettings.RenderingMode != Models.Performance.RenderingMode.CompatibilityMode;
+
+                if (isGpuPresentationEnabled)
+                {
+                    // DIRECT GPU PRESENTATION PATH:
+                    // Keep frame alive so the audience swapchain presentation renderer can copy directly from the native D3D11 surface on the GPU.
+                    using (frame)
+                    {
+                        if (Volatile.Read(ref _sessionGeneration) != currentGen)
+                        {
+                            return;
+                        }
+
+                        // Preview readback rate limiting:
+                        // Only perform expensive GPU-to-CPU SoftwareBitmap copy if ~66ms (15 FPS) has elapsed since last readback.
+                        RefCountedSoftwareBitmap? previewSharedBitmap = null;
+                        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                        double elapsedMs = (now - Volatile.Read(ref _lastPreviewReadbackTimestamp)) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+                        if (elapsedMs >= 66.0)
+                        {
+                            try
+                            {
+                                var surface = frame.Surface;
+                                if (surface is not null && Volatile.Read(ref _sessionGeneration) == currentGen)
+                                {
+                                    var softwareBitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied);
+                                    if (softwareBitmap is not null && Volatile.Read(ref _sessionGeneration) == currentGen)
+                                    {
+                                        SoftwareBitmap displayBitmap;
+                                        if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 ||
+                                            softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
+                                        {
+                                            displayBitmap = SoftwareBitmap.Convert(
+                                                softwareBitmap,
+                                                BitmapPixelFormat.Bgra8,
+                                                BitmapAlphaMode.Premultiplied);
+                                            softwareBitmap.Dispose();
+                                        }
+                                        else
+                                        {
+                                            displayBitmap = softwareBitmap;
+                                        }
+
+                                        previewSharedBitmap = new RefCountedSoftwareBitmap(displayBitmap, initialRefCount: 1);
+                                        Volatile.Write(ref _lastPreviewReadbackTimestamp, now);
+                                        _metricsService?.RecordPreviewReadback();
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                                // Fail-safe: Preview readback failure must not block the audience GPU presentation
+                            }
+                        }
+
+                        using (previewSharedBitmap)
+                        {
+                            if (Volatile.Read(ref _sessionGeneration) == currentGen)
+                            {
+                                FrameArrived?.Invoke(this, new FrameArrivedEventArgs(frame, previewSharedBitmap, currentGen));
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // SOFTWARE COMPATIBILITY PATH:
                 // Keep Direct3D frame alive throughout surface copy to prevent premature WinRT COM destruction
-                SoftwareBitmap? softwareBitmap = null;
+                SoftwareBitmap? compatSoftwareBitmap = null;
                 try
                 {
                     var surface = frame.Surface;
                     if (surface is not null && Volatile.Read(ref _sessionGeneration) == currentGen)
                     {
                         // Copy directly with Premultiplied alpha in single native pass, avoiding redundant secondary SoftwareBitmap.Convert allocation
-                        softwareBitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied);
+                        compatSoftwareBitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied);
                     }
                 }
                 finally
@@ -266,31 +340,31 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
                     frame = null;
                 }
 
-                if (softwareBitmap is null || Volatile.Read(ref _sessionGeneration) != currentGen)
+                if (compatSoftwareBitmap is null || Volatile.Read(ref _sessionGeneration) != currentGen)
                 {
-                    softwareBitmap?.Dispose();
+                    compatSoftwareBitmap?.Dispose();
                     return;
                 }
 
                 // Defensive fallback: ensure BGRA8 / Premultiplied format for WinUI rendering pipeline
-                SoftwareBitmap displayBitmap;
-                if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 ||
-                    softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
+                SoftwareBitmap compatDisplayBitmap;
+                if (compatSoftwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 ||
+                    compatSoftwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
                 {
-                    displayBitmap = SoftwareBitmap.Convert(
-                        softwareBitmap,
+                    compatDisplayBitmap = SoftwareBitmap.Convert(
+                        compatSoftwareBitmap,
                         BitmapPixelFormat.Bgra8,
                         BitmapAlphaMode.Premultiplied);
-                    softwareBitmap.Dispose();
+                    compatSoftwareBitmap.Dispose();
                 }
                 else
                 {
-                    displayBitmap = softwareBitmap;
+                    compatDisplayBitmap = compatSoftwareBitmap;
                 }
 
                 if (Volatile.Read(ref _sessionGeneration) != currentGen)
                 {
-                    displayBitmap.Dispose();
+                    compatDisplayBitmap.Dispose();
                     return;
                 }
 
@@ -298,7 +372,7 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
                 // Renderers that want to present call TryAddRef() to reserve the bitmap for UI dispatch.
                 // When this using block finishes, Dispose() releases the initial ref.
                 // If no renderer took a ref, displayBitmap is disposed immediately.
-                using var sharedBitmap = new RefCountedSoftwareBitmap(displayBitmap, initialRefCount: 1);
+                using var sharedBitmap = new RefCountedSoftwareBitmap(compatDisplayBitmap, initialRefCount: 1);
                 FrameArrived?.Invoke(this, new FrameArrivedEventArgs(sharedBitmap, currentGen));
             }
             catch (System.Runtime.InteropServices.COMException comEx) when (

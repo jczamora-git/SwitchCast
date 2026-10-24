@@ -7,15 +7,24 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.0 (Released & Tagged), v1.4.0 (Tagged), v1.3.0 (Released & Tagged)
-- **Overall Status**: **Built, Packaged & Governed (Inno Setup installer created; Authenticode signing pipeline implemented; Community Governance Kit integrated; 480 automated tests passing; 0 build warnings/errors)**
-- **Last Updated**: 2026-10-20T21:15:00+08:00 (UTC+8)
+- **Current Version**: v1.5.0
+- **Overall Status**: **GPU-Resident D3D11 Presentation Pipeline Implemented & Verified (DirectComposition swapchain, zero-copy native interop, throttled preview readbacks, automatic software fallback, 490 automated tests passing, 0 build warnings/errors)**
+- **Last Updated**: 2026-10-24T15:00:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
 ### Implemented & Verified
+- [x] **SwitchCast v1.5.0 OBS-Inspired GPU-Resident Presentation Pipeline**:
+  - Implemented zero-allocation COM vtable interop (`Services/Capture/Interop/NativeDirect3D11.cs`) for `ISwapChainPanelNative` (`63aad0b8-7c24-40ff-85a8-640d944cc325`), `IDirect3DDxgiInterfaceAccess`, `IDXGIFactory2`, `IDXGISwapChain1`, and `ID3D11Texture2D`.
+  - Built `Direct3D11GpuPresentationRenderer`: manages DXGI composition swapchain attached to WinUI 3 `SwapChainPanel`, creates application-owned GPU staging texture, copies capture frames via `CopyResource`, and presents directly without CPU bitmap conversion.
+  - Built `PresentationOutputRendererCoordinator`: dynamically routes frames to `Direct3D11GpuPresentationRenderer` when hardware is available and `EnableGpuPresentation` is true, with automatic zero-leak fallback to `Direct3D11PresentationRenderer` (SoftwareBitmap).
+  - Integrated `SwapChainPanel` (`PresentationSwapChainPanel`) into `PresentationWindow.xaml` Layer 2 with aspect-ratio letterboxing math, preserving the single HWND, blackout topmost overlay, freeze persistence, and multi-display relocation.
+  - Implemented preview readback decoupling in `CaptureSessionManager`: audience presentation receives immediate GPU frame dispatch, while dashboard preview readback is rate-limited to ~15 FPS (~66ms).
+  - Added user toggle `EnableGpuPresentation` in `SettingsViewModel` and `SettingsPage.xaml` (defaulting to `false` for initial evaluation).
+  - Extended performance telemetry: tracks `GpuFramesCopied`, `GpuFramesSubmitted`, `GpuPresentsCompleted`, `PreviewReadbacks`, `GpuRenderFailures`, and `SoftwareFallbackActivations`.
+  - Added unit test suite in `GpuPresentationPipelineTests.cs` and `PerformanceMetricsServiceTests.cs` bringing test count to 490 passing tests.
 - [x] **SwitchCast GitHub Community Governance Kit (`.github/`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/`)**:
   - Implemented `SECURITY.md` establishing supported versions, offline local architecture alignment, private vulnerability reporting channels, and policy boundaries (no bug bounty, no SLAs/guarantees).
   - Implemented `CONTRIBUTING.md` enforcing that all community contributions must arrive via Pull Requests, preserving sole merge and release authority with `@jczamora-git`, Clean Architecture compliance, and 480+ unit test gates.

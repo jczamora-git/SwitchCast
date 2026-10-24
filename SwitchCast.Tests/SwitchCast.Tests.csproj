@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -82,6 +83,7 @@
     <Compile Include="..\Services\Capture\IWin32DiagnosticCaptureService.cs" Link="Linked\Services\Capture\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Capture\Win32DiagnosticCaptureService.cs" Link="Linked\Services\Capture\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Capture\Interop\NativeCaptureMethods.cs" Link="Linked\Services\Capture\Interop\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Capture\Interop\NativeDirect3D11.cs" Link="Linked\Services\Capture\Interop\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\DashboardViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\MainViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\PresentationViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />

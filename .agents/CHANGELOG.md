@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [v1.5.0 — OBS-Inspired GPU Rendering Implementation] - 2026-10-24
+
+### Added (feat / graphics / direct3d11 / capture / presentation / telemetry)
+- **Direct3D 11 GPU-Resident Presentation Pipeline**:
+  - Implemented zero-allocation native COM vtable interop (`Services/Capture/Interop/NativeDirect3D11.cs`) for `ISwapChainPanelNative` (`63aad0b8-7c24-40ff-85a8-640d944cc325`), `IDirect3DDxgiInterfaceAccess`, `IDXGIFactory2`, `IDXGISwapChain1`, and `ID3D11Texture2D`.
+  - Built `Direct3D11GpuPresentationRenderer`: allocates double-buffered DXGI composition swapchain attached to WinUI 3 `SwapChainPanel`, acquires native `ID3D11Texture2D` from WGC capture frames, copies into application-owned GPU staging texture via `CopyResource`, and presents via DirectComposition without CPU bitmap conversions.
+  - Built `PresentationOutputRendererCoordinator`: orchestrates hardware GPU rendering and software compatibility fallback with automatic failover and warning diagnostics.
+  - Integrated `PresentationSwapChainPanel` into `PresentationWindow.xaml` Layer 2 with aspect-ratio letterboxing math, preserving the single stable HWND, custom title bar, fullscreen/windowed modes, multi-monitor relocation, and topmost blackout canvas.
+  - Decoupled preview readbacks in `CaptureSessionManager`: audience presentation receives immediate GPU frame dispatch, while dashboard preview readback is rate-limited to ~15 FPS (~66ms), skipping expensive CPU copies when not due.
+  - Added user toggle `EnableGpuPresentation` in `SettingsViewModel` and `SettingsPage.xaml` (defaulting to `false` for initial evaluation).
+  - Extended performance telemetry: tracks `GpuFramesCopied`, `GpuFramesSubmitted`, `GpuPresentsCompleted`, `PreviewReadbacks`, `GpuRenderFailures`, and `SoftwareFallbackActivations`.
+  - Added unit test suite in `GpuPresentationPipelineTests.cs` and `PerformanceMetricsServiceTests.cs` (490 automated tests passing).
+
 ## [v1.5.0 — Lightweight Performance & Adaptive Rendering] - 2026-10-20
 
 ### Release (chore / release / packaging)

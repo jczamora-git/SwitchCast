@@ -23,6 +23,13 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
     private int _frameQueueDepth;
     private int _deviceResetCount;
     private int _mediaStallCount;
+    private long _gpuFramesCopied;
+    private long _gpuFramesSubmitted;
+    private long _gpuPresentsCompleted;
+    private long _previewReadbacks;
+    private long _gpuRenderFailures;
+    private long _softwareFallbackActivations;
+    private bool _isGpuPresentationActive;
 
     // Rolling FPS tracking
     private long _lastPreviewFpsCalculationTime = Stopwatch.GetTimestamp();
@@ -143,6 +150,46 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
         }
     }
 
+    public void RecordGpuFrameCopied()
+    {
+        Interlocked.Increment(ref _gpuFramesCopied);
+    }
+
+    public void RecordGpuFrameSubmitted()
+    {
+        Interlocked.Increment(ref _gpuFramesSubmitted);
+    }
+
+    public void RecordGpuPresentCompleted()
+    {
+        Interlocked.Increment(ref _gpuPresentsCompleted);
+    }
+
+    public void RecordPreviewReadback()
+    {
+        Interlocked.Increment(ref _previewReadbacks);
+    }
+
+    public void RecordGpuRenderFailure()
+    {
+        Interlocked.Increment(ref _gpuRenderFailures);
+        if (IsDiagnosticsEnabled)
+        {
+            SwitchCastDiagnostics.LogWarning(nameof(PerformanceMetricsService), "GPU presentation render failure recorded.");
+        }
+    }
+
+    public void RecordSoftwareFallbackActivated()
+    {
+        Interlocked.Increment(ref _softwareFallbackActivations);
+        SwitchCastDiagnostics.LogWarning(nameof(PerformanceMetricsService), "Software bitmap fallback presentation path activated.");
+    }
+
+    public void SetGpuPresentationActive(bool active)
+    {
+        Volatile.Write(ref _isGpuPresentationActive, active);
+    }
+
     /// <summary>
     /// Resets all counters and accumulated metrics.
     /// </summary>
@@ -158,6 +205,13 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
         Interlocked.Exchange(ref _frameQueueDepth, 0);
         Interlocked.Exchange(ref _deviceResetCount, 0);
         Interlocked.Exchange(ref _mediaStallCount, 0);
+        Interlocked.Exchange(ref _gpuFramesCopied, 0);
+        Interlocked.Exchange(ref _gpuFramesSubmitted, 0);
+        Interlocked.Exchange(ref _gpuPresentsCompleted, 0);
+        Interlocked.Exchange(ref _previewReadbacks, 0);
+        Interlocked.Exchange(ref _gpuRenderFailures, 0);
+        Interlocked.Exchange(ref _softwareFallbackActivations, 0);
+        Volatile.Write(ref _isGpuPresentationActive, false);
         Volatile.Write(ref _currentPreviewFps, 0);
         Volatile.Write(ref _currentOutputFps, 0);
 
@@ -234,7 +288,14 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
             ProcessCpuPercent = cpuPercent,
             GpuDeviceResetCount = Volatile.Read(ref _deviceResetCount),
             MediaPlaybackStalls = Volatile.Read(ref _mediaStallCount),
-            IsDiagnosticsActive = IsDiagnosticsEnabled
+            IsDiagnosticsActive = IsDiagnosticsEnabled,
+            IsGpuPresentationActive = Volatile.Read(ref _isGpuPresentationActive),
+            GpuFramesCopied = Volatile.Read(ref _gpuFramesCopied),
+            GpuFramesSubmitted = Volatile.Read(ref _gpuFramesSubmitted),
+            GpuPresentsCompleted = Volatile.Read(ref _gpuPresentsCompleted),
+            PreviewReadbacks = Volatile.Read(ref _previewReadbacks),
+            GpuRenderFailures = Volatile.Read(ref _gpuRenderFailures),
+            SoftwareFallbackActivations = Volatile.Read(ref _softwareFallbackActivations)
         };
     }
 }

@@ -18,6 +18,12 @@ public class UserSettings
     public RenderingMode RenderingMode { get; set; } = RenderingMode.Auto;
 
     /// <summary>
+    /// Whether experimental Direct3D 11 GPU-resident presentation (SwapChainPanel) is enabled.
+    /// When false, the proven SoftwareBitmap rendering pipeline is used. Default is false for initial evaluation.
+    /// </summary>
+    public bool EnableGpuPresentation { get; set; } = false;
+
+    /// <summary>
     /// Whether lightweight performance diagnostics and metrics logging are enabled.
     /// </summary>
     public bool EnablePerformanceDiagnostics { get; set; } = false;

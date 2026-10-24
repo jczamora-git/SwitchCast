@@ -19,10 +19,13 @@ namespace SwitchCast.Views;
 public sealed partial class PresentationWindow : Window
 {
     private readonly IApplicationSettingsService _settingsService;
+    private readonly IPresentationCoordinator _presentationCoordinator;
     private readonly SubclassProc _subclassProc;
     private AppWindow? _appWindow;
     private PropertyChangedEventHandler? _viewModelPropertyChangedHandler;
     private int _isCleanedUp;
+    private double _lastContentWidth = 1920;
+    private double _lastContentHeight = 1080;
 
     public PresentationWindow()
     {
@@ -32,9 +35,13 @@ public sealed partial class PresentationWindow : Window
         ViewModel = App.Current.Services.GetRequiredService<PresentationViewModel>();
         ViewModel.SetDispatcherQueue(DispatcherQueue);
         _settingsService = App.Current.Services.GetRequiredService<IApplicationSettingsService>();
+        _presentationCoordinator = App.Current.Services.GetRequiredService<IPresentationCoordinator>();
 
         _settingsService.ThemeChanged += OnThemeChanged;
         Closed += OnWindowClosed;
+
+        _presentationCoordinator.ContentSizeChanged += OnContentSizeChanged;
+        _presentationCoordinator.RegisterPresentationPanel(PresentationSwapChainPanel);
 
         if (ViewModel.MediaPlayer is not null)
         {
@@ -324,6 +331,46 @@ public sealed partial class PresentationWindow : Window
         }
     }
 
+    private void OnScreenCaptureContainerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateSwapChainPanelAspectSize();
+    }
+
+    private void OnContentSizeChanged(object? sender, (int Width, int Height) e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Volatile.Read(ref _isCleanedUp) == 0 && e.Width > 0 && e.Height > 0)
+            {
+                _lastContentWidth = e.Width;
+                _lastContentHeight = e.Height;
+                UpdateSwapChainPanelAspectSize();
+            }
+        });
+    }
+
+    private void UpdateSwapChainPanelAspectSize()
+    {
+        if (_lastContentWidth <= 0 || _lastContentHeight <= 0)
+        {
+            return;
+        }
+
+        double containerWidth = ScreenCaptureContainer.ActualWidth;
+        double containerHeight = ScreenCaptureContainer.ActualHeight;
+        if (containerWidth <= 0 || containerHeight <= 0)
+        {
+            return;
+        }
+
+        double scale = Math.Min(containerWidth / _lastContentWidth, containerHeight / _lastContentHeight);
+        double targetWidth = Math.Round(_lastContentWidth * scale);
+        double targetHeight = Math.Round(_lastContentHeight * scale);
+
+        PresentationSwapChainPanel.Width = targetWidth;
+        PresentationSwapChainPanel.Height = targetHeight;
+    }
+
     /// <summary>
     /// Idempotently tears down XAML bindings, detaches native MediaPlayer and Image sources,
     /// and unhooks event subscriptions to prevent AccessViolationExceptions in Microsoft.WinUI.dll during window destruction.
@@ -368,6 +415,9 @@ public sealed partial class PresentationWindow : Window
         {
             Debug.WriteLine($"[PresentationWindow] Error detaching image sources: {ex.Message}");
         }
+
+        _presentationCoordinator.ContentSizeChanged -= OnContentSizeChanged;
+        _presentationCoordinator.RegisterPresentationPanel(null);
 
         _settingsService.ThemeChanged -= OnThemeChanged;
         ViewModel.SetDispatcherQueue(null);

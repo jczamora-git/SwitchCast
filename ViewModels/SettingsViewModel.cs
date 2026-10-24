@@ -40,6 +40,9 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private int _selectedRenderingModeIndex; // 0=Auto, 1=PreferHardware, 2=CompatibilityMode
 
     [ObservableProperty]
+    private bool _enableGpuPresentation;
+
+    [ObservableProperty]
     private bool _enablePerformanceDiagnostics;
 
     [ObservableProperty]
@@ -128,6 +131,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _autoFullscreenOnExternalDisplay = current.AutoFullscreenOnExternalDisplay;
         _hotkeyBindings = current.HotkeyBindings.ToList();
         _selectedRenderingModeIndex = (int)current.RenderingMode;
+        _enableGpuPresentation = current.EnableGpuPresentation;
         _enablePerformanceDiagnostics = current.EnablePerformanceDiagnostics;
 
         if (_metricsService is not null)
@@ -338,6 +342,33 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    public string LivePresentationPipelineText
+    {
+        get
+        {
+            if (!EnablePerformanceDiagnostics || CurrentPerformanceSnapshot is null)
+            {
+                return EnableGpuPresentation ? "D3D11 GPU SwapChain (Direct)" : "SoftwareBitmap Compatibility";
+            }
+
+            return CurrentPerformanceSnapshot.IsGpuPresentationActive
+                ? "D3D11 GPU SwapChain (Direct)"
+                : "SoftwareBitmap Compatibility";
+        }
+    }
+
+    public string LiveGpuFramesCopiedText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null)
+        ? $"{CurrentPerformanceSnapshot.GpuFramesCopied:N0}"
+        : "—";
+
+    public string LiveGpuFramesPresentedText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null)
+        ? $"{CurrentPerformanceSnapshot.GpuPresentsCompleted:N0}"
+        : "—";
+
+    public string LivePreviewReadbacksText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null)
+        ? $"{CurrentPerformanceSnapshot.PreviewReadbacks:N0}"
+        : "—";
+
     public string LiveActiveBackendText
     {
         get
@@ -529,6 +560,12 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshPerformanceData();
     }
 
+    async partial void OnEnableGpuPresentationChanged(bool value)
+    {
+        await _settingsService.SetEnableGpuPresentationAsync(value);
+        RefreshPerformanceData();
+    }
+
     async partial void OnEnablePerformanceDiagnosticsChanged(bool value)
     {
         _settingsService.CurrentSettings.EnablePerformanceDiagnostics = value;
@@ -659,6 +696,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LiveHardwareAccelerationText));
         OnPropertyChanged(nameof(DeviceResetCountText));
         OnPropertyChanged(nameof(PipelineRecoveryStatusText));
+        OnPropertyChanged(nameof(LivePresentationPipelineText));
+        OnPropertyChanged(nameof(LiveGpuFramesCopiedText));
+        OnPropertyChanged(nameof(LiveGpuFramesPresentedText));
+        OnPropertyChanged(nameof(LivePreviewReadbacksText));
     }
 
     private void OnPresentationStatePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

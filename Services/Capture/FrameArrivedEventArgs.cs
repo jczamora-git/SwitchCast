@@ -22,6 +22,14 @@ public sealed class FrameArrivedEventArgs : EventArgs
         Generation = generation;
     }
 
+    public FrameArrivedEventArgs(Direct3D11CaptureFrame? frame, RefCountedSoftwareBitmap? sharedBitmap, long generation = 0)
+    {
+        Frame = frame;
+        SharedBitmap = sharedBitmap;
+        SoftwareBitmap = sharedBitmap?.Bitmap;
+        Generation = generation;
+    }
+
     public FrameArrivedEventArgs(SoftwareBitmap softwareBitmap, long generation = 0)
     {
         SoftwareBitmap = softwareBitmap ?? throw new ArgumentNullException(nameof(softwareBitmap));

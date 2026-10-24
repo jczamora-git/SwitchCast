@@ -234,3 +234,59 @@ Triggered from Dashboard, Floating Presenter Dock, global hotkey, or direct wind
 - Toggles dock visibility non-destructively via `IPresenterDockService.ToggleDock()`.
 - Never triggers stop presentation or close confirmation dialogs.
 
+---
+
+## 8. GPU-RESIDENT PRESENTATION PIPELINE (v1.5.0)
+
+### 8.1 Architectural Evolution
+
+Prior to v1.5.0, SwitchCast relied on a CPU-mediated presentation path for Screen and Window capture:
+```
+[ WGC Frame ] ──> [ D3D11 Surface ] ──> [ SoftwareBitmap.CreateCopyFromSurfaceAsync ] (GPU->CPU Readback)
+                                                        │
+                                                        ▼
+[ Presentation Output ] <── [ Image.Source ] <── [ SoftwareBitmapSource.SetBitmapAsync ] (CPU->GPU Upload)
+```
+While stable and universally compatible across low-tier graphics drivers, this pipeline forced two cross-bus transfers per presented frame: a GPU-to-CPU staging readback followed by an asynchronous WinUI XAML texture upload.
+
+In v1.5.0, SwitchCast introduces an OBS-inspired, GPU-resident presentation pipeline:
+```
+                                     ┌── [ ~15 FPS Rate-Limiter ] ──> [ SoftwareBitmap Readback ] ──> [ Dashboard Preview ]
+                                     │
+[ WGC Frame ] ──> [ D3D11 Texture2D ] (Native COM Interop)
+                         │
+                         ▼
+             [ DeviceContext.CopyResource ] (Fast GPU-to-GPU Copy)
+                         │
+                         ▼
+             [ Owned D3D11 Texture2D ] (Preserved across pause/freeze)
+                         │
+                         ▼
+             [ IDXGISwapChain1.Present1 ] (DirectComposition)
+                         │
+                         ▼
+       [ WinUI 3 SwapChainPanel ] (ISwapChainPanelNative Interop in PresentationWindow)
+```
+
+### 8.2 Native Interop Layer
+Direct communication with the DirectX runtime and WinUI 3 composition engine is achieved via zero-allocation COM vtable dispatches in `NativeDirect3D11`:
+- **`ISwapChainPanelNative`** (`63aad0b8-7c24-40ff-85a8-640d944cc325`): Windows App SDK WinUI 3 native interop interface to bind `IDXGISwapChain1` directly to `Microsoft.UI.Xaml.Controls.SwapChainPanel`.
+- **`IDirect3DDxgiInterfaceAccess`** (`A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1`): Retrieves the underlying native `ID3D11Texture2D` from WinRT `IDirect3DSurface`.
+- **`IDXGIFactory2.CreateSwapChainForComposition`**: Creates a double-buffered composition swapchain (`DXGI_FORMAT_B8G8R8A8_UNORM`, `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` / `FLIP_DISCARD`, `DXGI_ALPHA_MODE_PREMULTIPLIED`).
+- **`ID3D11DeviceContext.CopyResource` / `CopySubresourceRegion`**: Performs sub-millisecond GPU-to-GPU resource copies into application-managed staging textures.
+
+### 8.3 Resource Ownership & Lifetime Guarantees
+1. **Capture Frame Lifetime**: The acquired `Direct3D11CaptureFrame` remains enclosed within a deterministic `using (frame)` block inside `CaptureSessionManager`. The native D3D11 texture is copied directly into SwitchCast's application-owned GPU texture before the frame is disposed back to the frame pool.
+2. **Frozen Frame Persistence**: When presentation is paused (`Freeze()`), the application-owned GPU texture preserves the last rendered frame indefinitely without keeping the capture session or underlying WinRT surface alive.
+3. **Buffer Resizing**: On window resize or display DPI change, the swapchain buffers are resized via `IDXGISwapChain1.ResizeBuffers`. The `SwapChainPanel` aspect ratio is dynamically constrained using letterboxing math to preserve original source aspect ratios without distortion.
+4. **Device Loss Handling**: Genuine DirectX device loss (`DXGI_ERROR_DEVICE_REMOVED`, `DXGI_ERROR_DEVICE_RESET`) triggers automatic recovery in `IDirect3D11DeviceProvider`, recreating the swapchain and transitioning cleanly back to the active source or falling back to software compatibility mode.
+
+### 8.4 Preview Rate-Limiting & Decoupling
+To eliminate CPU bottlenecks while retaining live presenter feedback:
+- The audience output on the `SwapChainPanel` receives absolute priority with zero CPU conversions.
+- Dashboard preview readback is decoupled and rate-limited to ~15 FPS (~66ms intervals). If the preview renderer is busy or disabled, the readback pass is skipped entirely, maintaining 0% unnecessary CPU readbacks.
+
+### 8.5 Software Fallback & Dynamic Routing
+- Controlled by `UserSettings.EnableGpuPresentation` (default: `false` for initial evaluation).
+- Managed by `PresentationOutputRendererCoordinator`: if GPU hardware initialization or swapchain creation fails, it immediately activates `Direct3D11PresentationRenderer` (SoftwareBitmap) with diagnostic logging and sets `SoftwareFallbackActivations` in performance telemetry.
+

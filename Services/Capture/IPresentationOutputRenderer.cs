@@ -50,7 +50,22 @@ public interface IPresentationOutputRenderer : IDisposable
     void Clear();
 
     /// <summary>
+    /// Gets whether GPU-resident presentation is currently active.
+    /// </summary>
+    bool IsGpuPresentationActive { get; }
+
+    /// <summary>
+    /// Associates a WinUI 3 SwapChainPanel for GPU-resident presentation.
+    /// </summary>
+    void RegisterSwapChainPanel(object? panel);
+
+    /// <summary>
     /// Raised when a frame or bitmap finishes rendering to the output surface.
     /// </summary>
     event EventHandler? FrameRenderCompleted;
+
+    /// <summary>
+    /// Raised when the native captured frame content dimensions change.
+    /// </summary>
+    event EventHandler<(int Width, int Height)>? ContentSizeChanged;
 }

@@ -21,6 +21,13 @@ public sealed class PerformanceSnapshot
     public int GpuDeviceResetCount { get; init; }
     public int MediaPlaybackStalls { get; init; }
     public bool IsDiagnosticsActive { get; init; }
+    public bool IsGpuPresentationActive { get; init; }
+    public long GpuFramesCopied { get; init; }
+    public long GpuFramesSubmitted { get; init; }
+    public long GpuPresentsCompleted { get; init; }
+    public long PreviewReadbacks { get; init; }
+    public long GpuRenderFailures { get; init; }
+    public long SoftwareFallbackActivations { get; init; }
 
     public double WorkingSetMB => Math.Round(ProcessWorkingSetBytes / (1024.0 * 1024.0), 1);
     public double PrivateMB => Math.Round(ProcessPrivateBytes / (1024.0 * 1024.0), 1);

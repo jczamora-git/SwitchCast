@@ -107,6 +107,15 @@ public sealed class Direct3D11DeviceProvider : IDirect3D11DeviceProvider
         }
     }
 
+    public nint NativeContextPointer
+    {
+        get
+        {
+            EnsureDevice();
+            return _immediateContextPtr;
+        }
+    }
+
     public void EnsureDevice()
     {
         lock (_lock)

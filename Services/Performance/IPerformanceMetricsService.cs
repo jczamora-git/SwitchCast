@@ -64,6 +64,41 @@ public interface IPerformanceMetricsService
     void RecordMediaStall();
 
     /// <summary>
+    /// Records a frame copied into an application-owned GPU texture.
+    /// </summary>
+    void RecordGpuFrameCopied();
+
+    /// <summary>
+    /// Records a frame submitted to the Direct3D 11 swapchain.
+    /// </summary>
+    void RecordGpuFrameSubmitted();
+
+    /// <summary>
+    /// Records a completed swapchain Present operation.
+    /// </summary>
+    void RecordGpuPresentCompleted();
+
+    /// <summary>
+    /// Records a preview GPU-to-CPU bitmap readback.
+    /// </summary>
+    void RecordPreviewReadback();
+
+    /// <summary>
+    /// Records a GPU rendering failure.
+    /// </summary>
+    void RecordGpuRenderFailure();
+
+    /// <summary>
+    /// Records a fallback transition from GPU presentation to software bitmap rendering.
+    /// </summary>
+    void RecordSoftwareFallbackActivated();
+
+    /// <summary>
+    /// Sets whether GPU-resident presentation is currently active.
+    /// </summary>
+    void SetGpuPresentationActive(bool active);
+
+    /// <summary>
     /// Generates an immutable point-in-time performance snapshot.
     /// </summary>
     PerformanceSnapshot GetCurrentSnapshot();

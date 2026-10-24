@@ -113,6 +113,12 @@ public partial class PresentationViewModel : ObservableObject, IDisposable
 
     public Visibility PausedIndicatorVisibility => Status == PresentationStatus.Paused ? Visibility.Visible : Visibility.Collapsed;
 
+    public bool IsGpuPresentationActive => _presentationCoordinator.IsGpuPresentationActive;
+
+    public Visibility GpuOutputVisibility => IsGpuPresentationActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility SoftwareOutputVisibility => IsGpuPresentationActive ? Visibility.Collapsed : Visibility.Visible;
+
     private void OnPresentationStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(IPresentationStateService.Status) ||
@@ -137,6 +143,15 @@ public partial class PresentationViewModel : ObservableObject, IDisposable
         {
             RunOnUIThread(() => OnPropertyChanged(nameof(MediaPlayer)));
         }
+        else if (e.PropertyName == nameof(IPresentationCoordinator.IsGpuPresentationActive))
+        {
+            RunOnUIThread(() =>
+            {
+                OnPropertyChanged(nameof(IsGpuPresentationActive));
+                OnPropertyChanged(nameof(GpuOutputVisibility));
+                OnPropertyChanged(nameof(SoftwareOutputVisibility));
+            });
+        }
         else if (e.PropertyName == nameof(IPresentationCoordinator.Status) ||
                  e.PropertyName == nameof(IPresentationCoordinator.IsLive) ||
                  e.PropertyName == nameof(IPresentationCoordinator.IsPaused) ||
@@ -160,6 +175,9 @@ public partial class PresentationViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(DirectVideoVisibility));
             OnPropertyChanged(nameof(BlackoutVisibility));
             OnPropertyChanged(nameof(PausedIndicatorVisibility));
+            OnPropertyChanged(nameof(IsGpuPresentationActive));
+            OnPropertyChanged(nameof(GpuOutputVisibility));
+            OnPropertyChanged(nameof(SoftwareOutputVisibility));
             OnPropertyChanged(nameof(DirectImageSource));
             OnPropertyChanged(nameof(PresentationImageSource));
             OnPropertyChanged(nameof(MediaPlayer));

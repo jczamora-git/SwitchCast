@@ -209,4 +209,19 @@ public interface IPresentationCoordinator : INotifyPropertyChanged, IDisposable
     /// Updates whether the presentation cursor is visible in presentation output and syncs with capture sessions and settings.
     /// </summary>
     Task SetShowPresentationCursorAsync(bool show);
+
+    /// <summary>
+    /// Gets whether GPU-resident Direct3D 11 presentation is currently active.
+    /// </summary>
+    bool IsGpuPresentationActive { get; }
+
+    /// <summary>
+    /// Registers the Presentation Output window's SwapChainPanel for GPU presentation.
+    /// </summary>
+    void RegisterPresentationPanel(object? panel);
+
+    /// <summary>
+    /// Raised when the native GPU presentation content dimensions change.
+    /// </summary>
+    event EventHandler<(int Width, int Height)>? ContentSizeChanged;
 }
