@@ -8,7 +8,7 @@
     Title="SwitchCast — Screen Sharing Manager"
     mc:Ignorable="d">
 
-    <Grid x:Name="RootGrid" Background="{ThemeResource AppBackgroundBrush}">
+    <Grid x:Name="RootGrid" Background="{ThemeResource AppBackgroundBrush}" SizeChanged="OnRootGridSizeChanged">
         <Grid.RowDefinitions>
             <!-- Integrated Custom Title Bar -->
             <RowDefinition Height="40" />

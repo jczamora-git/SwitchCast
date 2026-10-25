@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
         _navigationService.Navigated += OnNavigationServiceNavigated;
         Closed += OnMainWindowClosed;
 
+        _subclassProc = MainWindowSubclassProc;
         InitializeAppWindow();
         ApplyTheme(_viewModel.CurrentTheme);
     }
@@ -68,8 +69,6 @@ public sealed partial class MainWindow : Window
             ApplyAppIcon();
             ApplyStartupWindowPlacement();
             _appWindow.Closing += OnAppWindowClosing;
-
-            _subclassProc = MainWindowSubclassProc;
             SetWindowSubclass(WindowHandle, _subclassProc, new UIntPtr(1002), IntPtr.Zero);
 
             UpdateTitleBarColors(_viewModel.CurrentTheme);
@@ -80,16 +79,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public const double DefaultMainWindowWidthDip = WindowPositioningHelper.DefaultMainWindowWidthDip;
+    public const double DefaultMainWindowHeightDip = WindowPositioningHelper.DefaultMainWindowHeightDip;
     public const double MinMainWindowWidthDip = WindowPositioningHelper.MinMainWindowWidthDip;
     public const double MinMainWindowHeightDip = WindowPositioningHelper.MinMainWindowHeightDip;
+    public const double CompactNavThresholdWidthDip = WindowPositioningHelper.CompactNavThresholdWidthDip;
 
     private const uint WM_DISPLAYCHANGE = 0x007E;
     private const uint WM_GETMINMAXINFO = 0x0024;
     private const uint WM_DPICHANGED = 0x02E0;
-    private SubclassProc? _subclassProc;
+    private const uint WM_NCDESTROY = 0x0082;
+    private readonly SubclassProc _subclassProc;
 
     private IntPtr MainWindowSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
     {
+        if (uMsg == WM_NCDESTROY)
+        {
+            RemoveWindowSubclass(hWnd, _subclassProc, uIdSubclass);
+            return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+        }
+
         if (uMsg == WM_GETMINMAXINFO)
         {
             DefSubclassProc(hWnd, uMsg, wParam, lParam);
@@ -146,6 +155,7 @@ public sealed partial class MainWindow : Window
     private void EnsureValidPlacementAfterDpiOrDisplayChange(IntPtr hWnd)
     {
         if (_appWindow is null) return;
+        if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return;
         if (_appWindow.Presenter is OverlappedPresenter op && op.State == OverlappedPresenterState.Maximized)
         {
             return;
@@ -258,7 +268,7 @@ public sealed partial class MainWindow : Window
                     int workAreaWidth = info.rcWork.Right - info.rcWork.Left;
                     int workAreaHeight = info.rcWork.Bottom - info.rcWork.Top;
 
-                    var (w, h) = WindowPositioningHelper.CalculateStartupSize(
+                    var (w, h) = WindowPositioningHelper.CalculateSavedWindowSize(
                         settings.WindowWidth,
                         settings.WindowHeight,
                         MinMainWindowWidthDip,
@@ -294,17 +304,29 @@ public sealed partial class MainWindow : Window
             int workAreaWidth = monitorInfo.rcWork.Right - monitorInfo.rcWork.Left;
             int workAreaHeight = monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top;
 
-            double desiredWidth = settings.RememberWindowDimensions ? settings.WindowWidth : MinMainWindowWidthDip;
-            double desiredHeight = settings.RememberWindowDimensions ? settings.WindowHeight : MinMainWindowHeightDip;
-
-            var (w, h) = WindowPositioningHelper.CalculateStartupSize(
-                desiredWidth,
-                desiredHeight,
-                MinMainWindowWidthDip,
-                MinMainWindowHeightDip,
-                scale,
-                workAreaWidth,
-                workAreaHeight);
+            int w, h;
+            if (settings.RememberWindowDimensions)
+            {
+                (w, h) = WindowPositioningHelper.CalculateSavedWindowSize(
+                    settings.WindowWidth,
+                    settings.WindowHeight,
+                    MinMainWindowWidthDip,
+                    MinMainWindowHeightDip,
+                    scale,
+                    workAreaWidth,
+                    workAreaHeight);
+            }
+            else
+            {
+                (w, h) = WindowPositioningHelper.CalculateDefaultWindowSize(
+                    DefaultMainWindowWidthDip,
+                    DefaultMainWindowHeightDip,
+                    MinMainWindowWidthDip,
+                    MinMainWindowHeightDip,
+                    scale,
+                    workAreaWidth,
+                    workAreaHeight);
+            }
 
             var (centerX, centerY, pixelWidth, pixelHeight) = WindowPositioningHelper.CalculateStartupBounds(
                 workAreaLeft,
@@ -318,10 +340,37 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            int pxW = WindowPositioningHelper.ScaleDipToPixels(MinMainWindowWidthDip, scale);
-            int pxH = WindowPositioningHelper.ScaleDipToPixels(MinMainWindowHeightDip, scale);
-            _appWindow.Resize(new Windows.Graphics.SizeInt32(pxW, pxH));
+            var (w, h) = WindowPositioningHelper.CalculateDefaultWindowSize(
+                DefaultMainWindowWidthDip,
+                DefaultMainWindowHeightDip,
+                MinMainWindowWidthDip,
+                MinMainWindowHeightDip,
+                scale,
+                1920,
+                1080);
+            _appWindow.Resize(new Windows.Graphics.SizeInt32(w, h));
         }
+    }
+
+    private double _lastWidthDip;
+
+    private void OnRootGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double newWidth = e.NewSize.Width;
+        if (newWidth <= 0)
+        {
+            return;
+        }
+
+        bool wasCompact = _lastWidthDip > 0 && _lastWidthDip < CompactNavThresholdWidthDip;
+        bool isCompact = newWidth < CompactNavThresholdWidthDip;
+
+        if (_lastWidthDip == 0 || wasCompact != isCompact)
+        {
+            NavView.IsPaneOpen = !isCompact;
+        }
+
+        _lastWidthDip = newWidth;
     }
 
     private void OnNavViewLoaded(object sender, RoutedEventArgs e)
@@ -542,6 +591,15 @@ public sealed partial class MainWindow : Window
         Services.Diagnostics.SwitchCastDiagnostics.LogInfo(
             nameof(MainWindow),
             $"Closed event received | HWND=0x{WindowHandle:X} | PID={Environment.ProcessId} | ShutdownApproved={_lifecycleService.IsShutdownApproved}");
+
+        if (WindowHandle != IntPtr.Zero)
+        {
+            if (IsWindow(WindowHandle))
+            {
+                RemoveWindowSubclass(WindowHandle, _subclassProc, new UIntPtr(1002));
+            }
+            WindowHandle = IntPtr.Zero;
+        }
     }
 
     #region Win32 P/Invoke
@@ -585,6 +643,10 @@ public sealed partial class MainWindow : Window
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hWnd);
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);
 
@@ -601,6 +663,9 @@ public sealed partial class MainWindow : Window
 
     [DllImport("comctl32.dll", SetLastError = true)]
     private static extern bool SetWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass, IntPtr dwRefData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SubclassProc pfnSubclass, UIntPtr uIdSubclass);
 
     [DllImport("comctl32.dll", SetLastError = true)]
     private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);

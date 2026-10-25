@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
 ---
+## [Unreleased — MainWindow Low-Res Usability & Scaled Display Sizing] - 2026-10-26
+
+### Fixed (fix / ui / mainwindow / responsive / high-dpi)
+- **Responsive Navigation Shell (`MainWindow.xaml`, `MainWindow.xaml.cs`)**:
+  - Automatically collapses left `NavigationView` to a 48 DIP icon-only rail when width < 1200 DIPs (`CompactNavThresholdWidthDip = 1200.0`), expanding when >= 1200 DIPs.
+- **Lowered Safe Minimum & Separated Default Sizing (`Services/WindowPositioningHelper.cs`, `MainWindow.xaml.cs`, `Models/UserSettings.cs`)**:
+  - Lowered minimum to 1000 x 620 DIPs (`MinMainWindowWidthDip = 1000.0;`, `MinMainWindowHeightDip = 620.0;`) based on page layout audit.
+  - Separated default constants (`DefaultMainWindowWidthDip = 1380.0;`, `DefaultMainWindowHeightDip = 760.0;`).
+  - Added `CalculateDefaultWindowSize` clamping default to max 85% of work area and never below minimum; `CalculateSavedWindowSize` clamps saved sizes to [minimum, work area].
+- **Fluid Bottom Bar & Test Suite (`Views/MusicLibraryPage.xaml`, `SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`)**:
+  - Made Now Playing strip column definitions `*,Auto,*` with capped volume column, preventing clipping at compact widths.
+  - Added 12-case matrix test suite verifying 1920x1040, 1366x728, and 1280x720 at 100%, 125%, 150%, and 175% scales.
+- **Native Subclass Teardown (`MainWindow.xaml.cs`)**:
+  - Added `RemoveWindowSubclass` in `WM_NCDESTROY` and `OnMainWindowClosed` and made `_subclassProc` readonly, eliminating `ExecutionEngineException` (0x80131506) on application exit.
+
 ## [Unreleased — Presentation Start, SwitchDeck Coordination & Window Activation] - 2026-10-26
 
 ### Fixed (fix / presentation / presenter-dock / window-activation)

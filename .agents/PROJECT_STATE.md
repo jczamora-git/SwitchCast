@@ -1,16 +1,16 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `66ccff5`
+- **Verified-after-commit**: `43b3b1f`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat 66ccff5..HEAD -- . ':!.agents' ':!docs'` returns empty.
-If code changes exist beyond `66ccff5`, inspect only the commit titles via `git log 66ccff5..HEAD --oneline`.
+This digest is fresh if `git diff --stat 464f1dd..HEAD -- . ':!.agents' ':!docs'` returns empty.
+If code changes exist beyond `464f1dd`, inspect only the commit titles via `git log 464f1dd..HEAD --oneline`.
 
 ## 2. Version & Test Status
 - **Version**: `SwitchCast.csproj` states `1.5.1`; previous `PROJECT_STATE.md` claimed `v1.5.5` (**UNRESOLVED — owner decides**).
-- **Test Status**: **581 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Test Status**: **593 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
 - **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic.
@@ -28,7 +28,9 @@ Run commands sequentially; wait for actual exit results before proceeding:
 3. `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`
 
 ## 5. Key Verified Constants
-- **MainWindow Minimum**: 1380 x 760 DIPs (`MinMainWindowWidthDip = 1380.0`, `MinMainWindowHeightDip = 760.0` in [WindowPositioningHelper.cs:L65,L70](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Services/WindowPositioningHelper.cs#L65) and [MainWindow.xaml.cs:L83,L88](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/MainWindow.xaml.cs#L83)).
+- **MainWindow Minimum**: 1000 x 620 DIPs (`MinMainWindowWidthDip = 1000.0`, `MinMainWindowHeightDip = 620.0` in [WindowPositioningHelper.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Services/WindowPositioningHelper.cs) and [MainWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/MainWindow.xaml.cs)).
+- **MainWindow Default**: 1380 x 760 DIPs (`DefaultMainWindowWidthDip = 1380.0`, `DefaultMainWindowHeightDip = 760.0`).
+- **Compact Nav Threshold**: 1200 DIPs (`CompactNavThresholdWidthDip = 1200.0`).
 - **SwitchDeck Width**: 1080 DIPs (`StandardDockWidthDip = 1080.0` in [PresenterDockWindow.xaml.cs:L26](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml.cs#L26)).
 - **Music Player Fixed Size**: 360 x 420 DIPs (`FixedMusicWindowWidthDip = 360.0`, `FixedMusicWindowHeightDip = 420.0` in [MusicPlayerWindow.xaml.cs:L25-L26](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/MusicPlayerWindow.xaml.cs#L25-L26)).
 
@@ -38,7 +40,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 - `Services/` — Platform, capture, coordinator, positioning (`Services/Presenter/`, `Services/Annotations/`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `DashboardViewModel.cs`).
 - `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `MusicLibraryPage.xaml`).
-- `SwitchCast.Tests/` — 581 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `SwitchCast.Tests/` — 593 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).

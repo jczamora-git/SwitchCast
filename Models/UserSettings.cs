@@ -31,12 +31,12 @@ public class UserSettings
     /// <summary>
     /// Last saved window width in DIPs.
     /// </summary>
-    public double WindowWidth { get; set; } = 1000;
+    public double WindowWidth { get; set; } = 1380;
 
     /// <summary>
     /// Last saved window height in DIPs.
     /// </summary>
-    public double WindowHeight { get; set; } = 700;
+    public double WindowHeight { get; set; } = 760;
 
     /// <summary>
     /// Last saved window position X in screen physical pixels.

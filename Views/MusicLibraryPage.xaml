@@ -385,7 +385,7 @@
                         Padding="16,12">
                     <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
                         <!-- Upper Strip: Zone 1 (Info), Zone 2 (Transport), Zone 3 (Volume) -->
-                        <Grid Grid.Row="0" ColumnDefinitions="260,*,220" ColumnSpacing="16">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,*" ColumnSpacing="16">
                             <!-- Zone 1: Track Info (Left) -->
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -463,7 +463,7 @@
                             </StackPanel>
 
                             <!-- Zone 3: Volume & Mute (Right) -->
-                            <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                            <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center" MaxWidth="220" HorizontalAlignment="Right">
                                 <Button Grid.Column="0"
                                         Command="{x:Bind ViewModel.ToggleMuteCommand}"
                                         Style="{StaticResource SubtleButtonStyle}"

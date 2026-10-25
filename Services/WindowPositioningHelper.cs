@@ -60,14 +60,30 @@ public static class WindowPositioningHelper
         return CalculateCenteredPosition(workAreaLeft, workAreaTop, workAreaWidth, workAreaHeight, pixelWidth, pixelHeight);
     }
     /// <summary>
-    /// Default minimum width in DIPs for the primary SwitchCast application window.
+    /// Default width in DIPs for the primary SwitchCast application window.
     /// </summary>
-    public const double MinMainWindowWidthDip = 1380.0;
+    public const double DefaultMainWindowWidthDip = 1380.0;
 
     /// <summary>
-    /// Default minimum height in DIPs for the primary SwitchCast application window.
+    /// Default height in DIPs for the primary SwitchCast application window.
     /// </summary>
-    public const double MinMainWindowHeightDip = 760.0;
+    public const double DefaultMainWindowHeightDip = 760.0;
+
+    /// <summary>
+    /// Minimum width in DIPs for the primary SwitchCast application window.
+    /// Accommodates all page layouts without clipping or horizontal scrolling.
+    /// </summary>
+    public const double MinMainWindowWidthDip = 1000.0;
+
+    /// <summary>
+    /// Minimum height in DIPs for the primary SwitchCast application window.
+    /// </summary>
+    public const double MinMainWindowHeightDip = 620.0;
+
+    /// <summary>
+    /// Threshold width in DIPs below which the navigation pane automatically collapses to a compact icon-only rail.
+    /// </summary>
+    public const double CompactNavThresholdWidthDip = 1200.0;
 
     /// <summary>
     /// Scales a DIP dimension by a DPI scale factor, rounding to the nearest physical pixel.
@@ -119,6 +135,95 @@ public static class WindowPositioningHelper
     }
 
     /// <summary>
+    /// Calculates the effective minimum window dimensions in device-independent pixels (DIPs)
+    /// based on the clamped physical pixel minimum tracking size.
+    /// </summary>
+    public static (double MinWidthDip, double MinHeightDip) CalculateEffectiveMinTrackSizeDip(
+        double minWidthDip,
+        double minHeightDip,
+        double dpiScale,
+        int workAreaWidth,
+        int workAreaHeight)
+    {
+        double effectiveScale = dpiScale > 0 ? dpiScale : 1.0;
+        var (minPxW, minPxH) = CalculateEffectiveMinTrackSize(minWidthDip, minHeightDip, effectiveScale, workAreaWidth, workAreaHeight);
+        return (minPxW / effectiveScale, minPxH / effectiveScale);
+    }
+
+    /// <summary>
+    /// Calculates the default window size in physical pixels:
+    /// clamp(defaultWidthDip x defaultHeightDip in px, max 85% of work area per dimension, never below effective minimum).
+    /// </summary>
+    public static (int Width, int Height) CalculateDefaultWindowSize(
+        double defaultWidthDip,
+        double defaultHeightDip,
+        double minWidthDip,
+        double minHeightDip,
+        double dpiScale,
+        int workAreaWidth,
+        int workAreaHeight)
+    {
+        var (minTrackW, minTrackH) = CalculateEffectiveMinTrackSize(minWidthDip, minHeightDip, dpiScale, workAreaWidth, workAreaHeight);
+
+        int defaultPxW = ScaleDipToPixels(defaultWidthDip, dpiScale);
+        int defaultPxH = ScaleDipToPixels(defaultHeightDip, dpiScale);
+
+        int maxWorkArea85W = (int)Math.Floor(workAreaWidth * 0.85);
+        int maxWorkArea85H = (int)Math.Floor(workAreaHeight * 0.85);
+
+        int upperCapW = Math.Min(workAreaWidth, Math.Max(minTrackW, maxWorkArea85W));
+        int upperCapH = Math.Min(workAreaHeight, Math.Max(minTrackH, maxWorkArea85H));
+
+        int targetW = Math.Clamp(defaultPxW, minTrackW, upperCapW);
+        int targetH = Math.Clamp(defaultPxH, minTrackH, upperCapH);
+
+        return (targetW, targetH);
+    }
+
+    /// <summary>
+    /// Calculates the default window size in device-independent pixels (DIPs)
+    /// based on the clamped physical pixel default size.
+    /// </summary>
+    public static (double WidthDip, double HeightDip) CalculateDefaultWindowSizeDip(
+        double defaultWidthDip,
+        double defaultHeightDip,
+        double minWidthDip,
+        double minHeightDip,
+        double dpiScale,
+        int workAreaWidth,
+        int workAreaHeight)
+    {
+        double effectiveScale = dpiScale > 0 ? dpiScale : 1.0;
+        var (defaultPxW, defaultPxH) = CalculateDefaultWindowSize(
+            defaultWidthDip, defaultHeightDip, minWidthDip, minHeightDip, effectiveScale, workAreaWidth, workAreaHeight);
+        return (defaultPxW / effectiveScale, defaultPxH / effectiveScale);
+    }
+
+    /// <summary>
+    /// Calculates the effective window dimensions in physical pixels for a saved DIP window size,
+    /// clamping the size to [effective minimum, work area].
+    /// </summary>
+    public static (int Width, int Height) CalculateSavedWindowSize(
+        double savedWidthDip,
+        double savedHeightDip,
+        double minWidthDip,
+        double minHeightDip,
+        double dpiScale,
+        int workAreaWidth,
+        int workAreaHeight)
+    {
+        var (minTrackW, minTrackH) = CalculateEffectiveMinTrackSize(minWidthDip, minHeightDip, dpiScale, workAreaWidth, workAreaHeight);
+
+        int savedPxW = ScaleDipToPixels(savedWidthDip, dpiScale);
+        int savedPxH = ScaleDipToPixels(savedHeightDip, dpiScale);
+
+        int targetW = Math.Clamp(savedPxW, minTrackW, Math.Max(minTrackW, workAreaWidth));
+        int targetH = Math.Clamp(savedPxH, minTrackH, Math.Max(minTrackH, workAreaHeight));
+
+        return (targetW, targetH);
+    }
+
+    /// <summary>
     /// Calculates the effective window dimensions in physical pixels for startup or restored placement,
     /// ensuring the size is at least the specified minimum DIP size, scaled by DPI, and clamped to the work area.
     /// </summary>
@@ -131,9 +236,7 @@ public static class WindowPositioningHelper
         int workAreaWidth,
         int workAreaHeight)
     {
-        double effectiveWidthDip = Math.Max(desiredWidthDip, minWidthDip);
-        double effectiveHeightDip = Math.Max(desiredHeightDip, minHeightDip);
-        return CalculateClampedDimensions(effectiveWidthDip, effectiveHeightDip, dpiScale, workAreaWidth, workAreaHeight);
+        return CalculateSavedWindowSize(desiredWidthDip, desiredHeightDip, minWidthDip, minHeightDip, dpiScale, workAreaWidth, workAreaHeight);
     }
 
     /// <summary>

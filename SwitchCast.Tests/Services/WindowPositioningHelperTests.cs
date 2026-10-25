@@ -175,8 +175,11 @@ public class WindowPositioningHelperTests
     [Fact]
     public void Constants_HaveExpectedMinMainWindowDimensions()
     {
-        Assert.Equal(1380.0, WindowPositioningHelper.MinMainWindowWidthDip);
-        Assert.Equal(760.0, WindowPositioningHelper.MinMainWindowHeightDip);
+        Assert.Equal(1380.0, WindowPositioningHelper.DefaultMainWindowWidthDip);
+        Assert.Equal(760.0, WindowPositioningHelper.DefaultMainWindowHeightDip);
+        Assert.Equal(1000.0, WindowPositioningHelper.MinMainWindowWidthDip);
+        Assert.Equal(620.0, WindowPositioningHelper.MinMainWindowHeightDip);
+        Assert.Equal(1200.0, WindowPositioningHelper.CompactNavThresholdWidthDip);
     }
 
     [Theory]
@@ -212,12 +215,11 @@ public class WindowPositioningHelperTests
     [Fact]
     public void CalculateEffectiveMinTrackSize_SmallMonitor_ClampsMinTrackSizeToWorkArea()
     {
-        // 1366x768 monitor with 40px taskbar -> work area 1366x728.
-        // Min size 1380x760 at 100% DPI exceeds the monitor work area.
+        // On a scaled display, min size 1000x620 at 150% DPI = 1500x930, which exceeds 1366x728 work area.
         var (minW, minH) = WindowPositioningHelper.CalculateEffectiveMinTrackSize(
             WindowPositioningHelper.MinMainWindowWidthDip,
             WindowPositioningHelper.MinMainWindowHeightDip,
-            1.0,
+            1.5,
             1366,
             728);
 
@@ -228,18 +230,99 @@ public class WindowPositioningHelperTests
     [Fact]
     public void CalculateStartupSize_SavedSizeSmallerThanMinimum_ClampsUpToMinimum()
     {
-        // User had saved an old small size like 1000x600 at 100% scale
+        // User had saved an old small size like 800x500 at 100% scale
         var (w, h) = WindowPositioningHelper.CalculateStartupSize(
-            desiredWidthDip: 1000.0,
-            desiredHeightDip: 600.0,
-            minWidthDip: 1380.0,
-            minHeightDip: 760.0,
+            desiredWidthDip: 800.0,
+            desiredHeightDip: 500.0,
+            minWidthDip: 1000.0,
+            minHeightDip: 620.0,
             dpiScale: 1.0,
             workAreaWidth: 1920,
             workAreaHeight: 1040);
 
-        Assert.Equal(1380, w);
-        Assert.Equal(760, h);
+        Assert.Equal(1000, w);
+        Assert.Equal(620, h);
+    }
+
+    [Theory]
+    // 1920x1040 (Full HD)
+    [InlineData(1920, 1040, 1.0, 1380, 760, 1380.0, 760.0, 1000, 620, 1000.0, 620.0)]
+    [InlineData(1920, 1040, 1.25, 1632, 884, 1305.6, 707.2, 1250, 775, 1000.0, 620.0)]
+    [InlineData(1920, 1040, 1.5, 1632, 930, 1088.0, 620.0, 1500, 930, 1000.0, 620.0)]
+    [InlineData(1920, 1040, 1.75, 1750, 1040, 1000.0, 594.2857142857143, 1750, 1040, 1000.0, 594.2857142857143)]
+    // 1366x728
+    [InlineData(1366, 728, 1.0, 1161, 620, 1161.0, 620.0, 1000, 620, 1000.0, 620.0)]
+    [InlineData(1366, 728, 1.25, 1250, 728, 1000.0, 582.4, 1250, 728, 1000.0, 582.4)]
+    [InlineData(1366, 728, 1.5, 1366, 728, 910.6666666666666, 485.3333333333333, 1366, 728, 910.6666666666666, 485.3333333333333)]
+    [InlineData(1366, 728, 1.75, 1366, 728, 780.5714285714286, 416.0, 1366, 728, 780.5714285714286, 416.0)]
+    // 1280x720
+    [InlineData(1280, 720, 1.0, 1088, 620, 1088.0, 620.0, 1000, 620, 1000.0, 620.0)]
+    [InlineData(1280, 720, 1.25, 1250, 720, 1000.0, 576.0, 1250, 720, 1000.0, 576.0)]
+    [InlineData(1280, 720, 1.5, 1280, 720, 853.3333333333334, 480.0, 1280, 720, 853.3333333333334, 480.0)]
+    [InlineData(1280, 720, 1.75, 1280, 720, 731.4285714285714, 411.42857142857144, 1280, 720, 731.4285714285714, 411.42857142857144)]
+    public void CalculateDefaultAndEffectiveMinimum_MatrixCases(
+        int workAreaW,
+        int workAreaH,
+        double scale,
+        int expectedDefaultPxW,
+        int expectedDefaultPxH,
+        double expectedDefaultDipW,
+        double expectedDefaultDipH,
+        int expectedMinPxW,
+        int expectedMinPxH,
+        double expectedMinDipW,
+        double expectedMinDipH)
+    {
+        var (minPxW, minPxH) = WindowPositioningHelper.CalculateEffectiveMinTrackSize(
+            WindowPositioningHelper.MinMainWindowWidthDip,
+            WindowPositioningHelper.MinMainWindowHeightDip,
+            scale,
+            workAreaW,
+            workAreaH);
+
+        var (minDipW, minDipH) = WindowPositioningHelper.CalculateEffectiveMinTrackSizeDip(
+            WindowPositioningHelper.MinMainWindowWidthDip,
+            WindowPositioningHelper.MinMainWindowHeightDip,
+            scale,
+            workAreaW,
+            workAreaH);
+
+        var (defPxW, defPxH) = WindowPositioningHelper.CalculateDefaultWindowSize(
+            WindowPositioningHelper.DefaultMainWindowWidthDip,
+            WindowPositioningHelper.DefaultMainWindowHeightDip,
+            WindowPositioningHelper.MinMainWindowWidthDip,
+            WindowPositioningHelper.MinMainWindowHeightDip,
+            scale,
+            workAreaW,
+            workAreaH);
+
+        var (defDipW, defDipH) = WindowPositioningHelper.CalculateDefaultWindowSizeDip(
+            WindowPositioningHelper.DefaultMainWindowWidthDip,
+            WindowPositioningHelper.DefaultMainWindowHeightDip,
+            WindowPositioningHelper.MinMainWindowWidthDip,
+            WindowPositioningHelper.MinMainWindowHeightDip,
+            scale,
+            workAreaW,
+            workAreaH);
+
+        Assert.Equal(expectedMinPxW, minPxW);
+        Assert.Equal(expectedMinPxH, minPxH);
+        Assert.Equal(expectedMinDipW, minDipW, 4);
+        Assert.Equal(expectedMinDipH, minDipH, 4);
+
+        Assert.Equal(expectedDefaultPxW, defPxW);
+        Assert.Equal(expectedDefaultPxH, defPxH);
+        Assert.Equal(expectedDefaultDipW, defDipW, 4);
+        Assert.Equal(expectedDefaultDipH, defDipH, 4);
+
+        // Guarantees: default is never smaller than effective minimum
+        Assert.True(defPxW >= minPxW);
+        Assert.True(defPxH >= minPxH);
+        // Guarantees: both default and min never exceed work area
+        Assert.True(defPxW <= workAreaW);
+        Assert.True(defPxH <= workAreaH);
+        Assert.True(minPxW <= workAreaW);
+        Assert.True(minPxH <= workAreaH);
     }
 
     [Fact]
