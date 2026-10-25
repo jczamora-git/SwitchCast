@@ -199,6 +199,10 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
 
         if (!_presentationCoordinator.IsLive || _presentationCoordinator.IsBlackout)
         {
+            if (_inputMode == DesktopAnnotationInputMode.Draw)
+            {
+                ExitDrawMode();
+            }
             _overlayWindow.Hide();
             return;
         }
@@ -206,9 +210,21 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
         var source = _presentationCoordinator.CurrentPresentationSource;
         if (source == null)
         {
+            if (_inputMode == DesktopAnnotationInputMode.Draw)
+            {
+                ExitDrawMode();
+            }
             _overlayWindow.Hide();
             return;
         }
+
+        // Keep authoritative annotation context aligned with current live source
+        int slideIndex = -1;
+        if (source is PowerPointSource)
+        {
+            slideIndex = _presentationCoordinator.PowerPointCurrentSlideIndex;
+        }
+        _annotationService.SetSourceContext(source, slideIndex);
 
         if (source is WindowSource winSrc)
         {
@@ -249,6 +265,10 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
 
         if (!_presentationCoordinator.IsLive || _presentationCoordinator.IsBlackout)
         {
+            if (_inputMode == DesktopAnnotationInputMode.Draw)
+            {
+                ExitDrawMode();
+            }
             _overlayWindow.Hide();
             return;
         }
@@ -267,6 +287,10 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
             if (!IsWindow(_currentTargetHwnd) || IsIconic(_currentTargetHwnd))
             {
                 // Window closed or minimized: hide overlay so strokes don't float over random apps
+                if (_inputMode == DesktopAnnotationInputMode.Draw)
+                {
+                    ExitDrawMode();
+                }
                 _overlayWindow.Hide();
                 return;
             }
@@ -365,6 +389,11 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
         if (!_disposed)
         {
             _disposed = true;
+
+            if (_inputMode == DesktopAnnotationInputMode.Draw)
+            {
+                ExitDrawMode();
+            }
 
             _presentationCoordinator.PropertyChanged -= OnCoordinatorPropertyChanged;
             _annotationService.StrokesChanged -= OnAnnotationStrokesChanged;

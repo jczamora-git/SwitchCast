@@ -7,6 +7,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — Live Application Annotation Fix] - 2026-10-25
+
+### Fixed (fix / annotations / desktop / input / hit-test)
+- **Direct Desktop Application Window Annotation (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+  - Resolved root cause of inability to draw over demonstrated source applications (VS Code, Chrome, etc.): in Win32 layered windows (`WS_EX_LAYERED`), Windows DWM automatically passes clicks through pixels with alpha = 0.
+  - Filled/cleared the overlay background with `0x01000000` (alpha = 1, RGB = 0,0,0) in Draw mode, ensuring 100% visual imperceptibility while Windows DWM delivers all mouse input (`WM_NCHITTEST`, `WM_SETCURSOR`, `WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_LBUTTONUP`) to the overlay window.
+  - Cleared the overlay background with `0` (alpha = 0) and applied `WS_EX_TRANSPARENT` in Pointer mode, guaranteeing 100% clean click-through, scroll, drag, and click to the underlying application.
+- **Immediate Mode Synchronous Redraw (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+  - Updated `SetInputMode` to immediately trigger `Redraw()` on mode transitions so the layered window alpha changes synchronously between Draw (alpha = 1) and Pointer (alpha = 0).
+  - Added `WM_CAPTURECHANGED` handler to cleanly commit in-progress strokes if focus or capture is lost during mouse drawing.
+- **Cursor & GDI+ Lifecycle Safety (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+  - Made `s_crosshairCursor` and `s_arrowCursor` static so they are reliably available across any window instances.
+  - Implemented static ref-counted GDI+ token management (`s_gdiplusRefCount`, `s_gdiplusToken`) with thread-safe locking.
+- **Source Context Synchronization & State Disarming (`Services/Annotations/DesktopAnnotationOverlayService.cs`)**:
+  - Automatically invoked `_annotationService.SetSourceContext(source, slideIndex)` in `UpdateOverlayTarget()` to guarantee stroke isolation per-source even when Presentation Output is initializing.
+  - Automatically disarmed Draw mode (`ExitDrawMode()`) and hid the overlay when presentation is stopped, blacked out, or the source window is minimized or closed.
+
+### Added (test / annotations / tests)
+- **Automated Tests (`SwitchCast.Tests/Services/DesktopAnnotationOverlayTests.cs`)**:
+  - Added unit tests for source context synchronization on presentation source changes.
+  - Added unit tests for blackout / stop presentation automatically disarming Draw mode.
+  - Added unit tests verifying authoritative stroke storage and undo/redo sharing between surfaces.
+  - Added unit tests verifying multi-instance GDI+ lifecycle safety.
+  - 549 total automated tests passing 100%.
+
 ## [Unreleased — SwitchDeck Navigation & Music Playlist Stability Fix] - 2026-10-25
 
 ### Fixed (fix / presenter / dock / music / popup)

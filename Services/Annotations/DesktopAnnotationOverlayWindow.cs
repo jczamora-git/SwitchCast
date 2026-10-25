@@ -38,6 +38,7 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
     private const uint WM_LBUTTONDOWN = 0x0201;
     private const uint WM_LBUTTONUP = 0x0202;
     private const uint WM_RBUTTONUP = 0x0205;
+    private const uint WM_CAPTURECHANGED = 0x0215;
     private const uint WM_HOTKEY = 0x0312;
 
     private const int MA_NOACTIVATE = 3;
@@ -54,15 +55,17 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, DesktopAnnotationOverlayWindow> s_instances = new();
     private static readonly WNDPROC s_staticWndProc = StaticWndProc;
+    private static IntPtr s_crosshairCursor = IntPtr.Zero;
+    private static IntPtr s_arrowCursor = IntPtr.Zero;
+    private static nuint s_gdiplusToken;
+    private static int s_gdiplusRefCount;
+    private static readonly object s_gdiplusLock = new();
 
     private readonly IAnnotationService _annotationService;
     private readonly Func<int, int, bool> _isPointInPresenterWindow;
     private readonly Action _onRequestExitDrawMode;
 
     private IntPtr _hwnd = IntPtr.Zero;
-    private IntPtr _crosshairCursor = IntPtr.Zero;
-    private IntPtr _arrowCursor = IntPtr.Zero;
-    private nuint _gdiplusToken;
     private bool _gdiplusInitialized;
     private bool _disposed;
     private static ushort _atom;
@@ -98,15 +101,30 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
     private void InitGdiplus()
     {
-        try
+        lock (s_gdiplusLock)
         {
-            var input = GdiplusStartupInput.Default;
-            int status = GdiplusStartup(out _gdiplusToken, ref input, out _);
-            _gdiplusInitialized = (status == 0);
-        }
-        catch
-        {
-            _gdiplusInitialized = false;
+            try
+            {
+                if (s_gdiplusRefCount == 0)
+                {
+                    var input = GdiplusStartupInput.Default;
+                    int status = GdiplusStartup(out s_gdiplusToken, ref input, out _);
+                    _gdiplusInitialized = (status == 0);
+                }
+                else
+                {
+                    _gdiplusInitialized = true;
+                }
+
+                if (_gdiplusInitialized)
+                {
+                    s_gdiplusRefCount++;
+                }
+            }
+            catch
+            {
+                _gdiplusInitialized = false;
+            }
         }
     }
 
@@ -114,18 +132,24 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
     {
         var hInstance = GetModuleHandle(null);
 
+        if (s_arrowCursor == IntPtr.Zero)
+        {
+            s_arrowCursor = LoadCursor(IntPtr.Zero, 32512); // IDC_ARROW
+        }
+        if (s_crosshairCursor == IntPtr.Zero)
+        {
+            s_crosshairCursor = LoadCursor(IntPtr.Zero, 32515); // IDC_CROSS
+        }
+
         if (_atom == 0)
         {
-            _arrowCursor = LoadCursor(IntPtr.Zero, 32512); // IDC_ARROW
-            _crosshairCursor = LoadCursor(IntPtr.Zero, 32515); // IDC_CROSS
-
             var wcx = new WNDCLASSEX
             {
                 cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
                 style = 0x0003, // CS_HREDRAW | CS_VREDRAW
                 lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_staticWndProc),
                 hInstance = hInstance,
-                hCursor = _arrowCursor,
+                hCursor = s_arrowCursor,
                 lpszClassName = WindowClassName
             };
 
@@ -188,8 +212,9 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
             if (_inProgressStroke != null)
             {
                 _inProgressStroke = null;
-                Redraw();
             }
+
+            Redraw();
         }
         else
         {
@@ -201,6 +226,8 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
             {
                 _escHotkeyRegistered = RegisterHotKey(_hwnd, ESC_HOTKEY_ID, 0, 0x1B /* VK_ESCAPE */);
             }
+
+            Redraw();
         }
 
         SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | 0x0020 /* SWP_FRAMECHANGED */);
@@ -250,12 +277,30 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
         {
             var hOldBmp = SelectObject(hdcMem, hBmp);
 
+            // In Draw mode, ensure all background pixels have non-zero alpha (alpha = 1)
+            // so Windows DWM hit-testing intercepts clicks everywhere on the overlay surface
+            // instead of dropping through transparent areas to the application beneath.
+            if (_inputMode == DesktopAnnotationInputMode.Draw)
+            {
+                unsafe
+                {
+                    uint* ptr = (uint*)pBits;
+                    int totalPixels = _width * _height;
+                    for (int i = 0; i < totalPixels; i++)
+                    {
+                        ptr[i] = 0x01000000u; // Alpha = 1, R = 0, G = 0, B = 0 (imperceptible visual transparency, solid hit test)
+                    }
+                }
+            }
+
             int status = GdipCreateBitmapFromScan0(_width, _height, _width * 4, 0x000E200B /* PixelFormat32bppPARGB */, pBits, out IntPtr pGdiBitmap);
             if (status == 0)
             {
                 GdipGetImageGraphicsContext(pGdiBitmap, out IntPtr pGraphics);
                 GdipSetSmoothingMode(pGraphics, 2 /* SmoothingModeAntiAlias */);
-                GdipGraphicsClear(pGraphics, 0 /* 100% transparent */);
+                
+                uint clearColor = _inputMode == DesktopAnnotationInputMode.Draw ? 0x01000000u : 0u;
+                GdipGraphicsClear(pGraphics, clearColor);
 
                 // Draw completed strokes
                 var strokes = _annotationService.CurrentStrokes;
@@ -378,7 +423,7 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
             case WM_SETCURSOR:
                 if (_inputMode == DesktopAnnotationInputMode.Draw)
                 {
-                    SetCursor(_crosshairCursor != IntPtr.Zero ? _crosshairCursor : _arrowCursor);
+                    SetCursor(s_crosshairCursor != IntPtr.Zero ? s_crosshairCursor : s_arrowCursor);
                     return (IntPtr)1;
                 }
                 break;
@@ -488,6 +533,25 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
                 }
                 break;
 
+            case WM_CAPTURECHANGED:
+                if (_inputMode == DesktopAnnotationInputMode.Draw && _inProgressStroke != null)
+                {
+                    var stroke = _inProgressStroke;
+                    _inProgressStroke = null;
+
+                    if (stroke.Points.Count > 0)
+                    {
+                        if (stroke.Points.Count == 1)
+                        {
+                            stroke.AddPoint(new AnnotationPoint(stroke.Points[0].X + 0.0001, stroke.Points[0].Y + 0.0001));
+                        }
+                        stroke.RecomputeBounds();
+                        _annotationService.AddStroke(stroke);
+                    }
+                    Redraw();
+                }
+                return IntPtr.Zero;
+
             case WM_ERASEBKGND:
                 return (IntPtr)1;
 
@@ -536,12 +600,20 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
             if (_gdiplusInitialized)
             {
-                try
+                lock (s_gdiplusLock)
                 {
-                    GdiplusShutdown(_gdiplusToken);
-                }
-                catch
-                {
+                    s_gdiplusRefCount--;
+                    if (s_gdiplusRefCount <= 0)
+                    {
+                        s_gdiplusRefCount = 0;
+                        try
+                        {
+                            GdiplusShutdown(s_gdiplusToken);
+                        }
+                        catch
+                        {
+                        }
+                    }
                 }
                 _gdiplusInitialized = false;
             }

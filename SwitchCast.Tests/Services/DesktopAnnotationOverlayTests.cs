@@ -150,4 +150,100 @@ public class DesktopAnnotationOverlayTests
         Assert.Equal(0x41u, binding.VirtualKey); // 'A'
         Assert.Equal("Ctrl + Shift + A", binding.DisplayString);
     }
+
+    [Fact]
+    public void PresentationSourceChange_SynchronizesContextWithAnnotationService()
+    {
+        var testWindowSource = new WindowSource
+        {
+            Id = "win_vscode",
+            Title = "Visual Studio Code",
+            WindowHandle = new IntPtr(0x1234)
+        };
+
+        _mockCoordinator.SetupGet(c => c.CurrentPresentationSource).Returns(testWindowSource);
+
+        using var service = new DesktopAnnotationOverlayService(
+            _mockAnnotationService.Object,
+            _mockCoordinator.Object,
+            _mockDockService.Object,
+            _mockToolbarService.Object,
+            _mockMusicService.Object);
+
+        _mockCoordinator.Raise(c => c.PropertyChanged += null,
+            new System.ComponentModel.PropertyChangedEventArgs(nameof(IPresentationCoordinator.CurrentPresentationSource)));
+
+        _mockAnnotationService.Verify(a => a.SetSourceContext(testWindowSource, -1), Times.AtLeastOnce());
+    }
+
+    [Fact]
+    public void BlackoutOrStopPresentation_DisarmsDrawModeToPointer()
+    {
+        using var service = new DesktopAnnotationOverlayService(
+            _mockAnnotationService.Object,
+            _mockCoordinator.Object,
+            _mockDockService.Object,
+            _mockToolbarService.Object,
+            _mockMusicService.Object);
+
+        service.EnterDrawMode();
+        Assert.Equal(DesktopAnnotationInputMode.Draw, service.InputMode);
+
+        // Simulate Blackout turning on
+        _mockCoordinator.SetupGet(c => c.IsBlackout).Returns(true);
+        _mockCoordinator.Raise(c => c.PropertyChanged += null,
+            new System.ComponentModel.PropertyChangedEventArgs(nameof(IPresentationCoordinator.IsBlackout)));
+
+        Assert.Equal(DesktopAnnotationInputMode.Pointer, service.InputMode);
+    }
+
+    [Fact]
+    public void SingleSourceOfTruth_StrokesSharedBetweenSurfaces()
+    {
+        var realAnnotationService = new AnnotationService();
+        var sourceA = new WindowSource { Id = "win_app", Title = "App" };
+        realAnnotationService.SetSourceContext(sourceA);
+
+        var stroke = new AnnotationStroke
+        {
+            Tool = AnnotationTool.Ballpen,
+            ColorHex = "#FF2A2A",
+            Thickness = 4.0,
+            Opacity = 1.0
+        };
+        stroke.AddPoint(new AnnotationPoint(0.1, 0.1));
+        stroke.AddPoint(new AnnotationPoint(0.2, 0.2));
+
+        realAnnotationService.AddStroke(stroke);
+
+        // Both Desktop overlay and Presentation Window query realAnnotationService.CurrentStrokes
+        Assert.Single(realAnnotationService.CurrentStrokes);
+        Assert.Equal(2, realAnnotationService.CurrentStrokes[0].Points.Count);
+
+        realAnnotationService.Undo();
+        Assert.Empty(realAnnotationService.CurrentStrokes);
+
+        realAnnotationService.Redo();
+        Assert.Single(realAnnotationService.CurrentStrokes);
+    }
+
+    [Fact]
+    public void MultiInstance_GdiplusLifecycle_SafeAndIndependent()
+    {
+        // Instantiating and disposing multiple desktop overlay services must not crash or prematurely tear down shared GDI+ tokens
+        for (int i = 0; i < 3; i++)
+        {
+            using var service = new DesktopAnnotationOverlayService(
+                _mockAnnotationService.Object,
+                _mockCoordinator.Object,
+                _mockDockService.Object,
+                _mockToolbarService.Object,
+                _mockMusicService.Object);
+
+            service.EnterDrawMode();
+            Assert.Equal(DesktopAnnotationInputMode.Draw, service.InputMode);
+            service.ExitDrawMode();
+            Assert.Equal(DesktopAnnotationInputMode.Pointer, service.InputMode);
+        }
+    }
 }

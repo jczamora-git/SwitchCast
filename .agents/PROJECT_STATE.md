@@ -7,15 +7,31 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.2
-- **Overall Status**: **Built, Packaged & Verified v1.5.2 (SwitchDeck Navigation & Music Playlist Stability Fix: Dedicated Collapsible Navigation Group, Redundant More Menu Removed, Synchronous Source Mode Selection with Overlay Click Exclusion, Music Player Playlist View Recursion & Null Safety Fix, 545 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T16:52:00+08:00 (UTC+8)
+- **Current Version**: v1.5.3
+- **Overall Status**: **Built, Packaged & Verified v1.5.3 (Live Application Annotation Fix: Draw Directly Over Demonstrated Application Windows [VS Code, Chrome, etc.], Background Alpha=1 Hit-Test Interception in Draw Mode, Click-Through WS_EX_TRANSPARENT & Alpha=0 in Pointer Mode, Immediate Mode Redraw, Static Ref-Counted GDI+ Lifecycle, WDA_EXCLUDEFROMCAPTURE Dual-Surface Sync with Presentation Output, 549 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T20:02:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
-- [x] **SwitchCast SwitchDeck Navigation & Music Playlist Stability Fix (Feature Branch `feature/modular-presenter-workspace`)**:
+- [x] **SwitchCast Live Application Annotation Fix (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Direct Desktop Application Window Annotation**:
+    - Resolved the root cause preventing drawing over source desktop applications (VS Code, Chrome, etc.): in Win32 layered windows (`WS_EX_LAYERED`) updated via `UpdateLayeredWindow`, Windows DWM bypasses hit-testing for pixels with alpha = 0, letting clicks pass through to the application below.
+    - In Draw mode (Pen, Pencil, Highlighter, Eraser), the desktop overlay surface background is cleared with `0x01000000` (alpha = 1), rendering 100% imperceptible/transparent to the eye while Windows DWM recognizes `alpha > 0` and delivers all mouse messages (`WM_NCHITTEST`, `WM_SETCURSOR`, `WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_LBUTTONUP`) to the overlay window.
+    - In Pointer mode, the background is cleared with `0` (alpha = 0) and `WS_EX_TRANSPARENT` is applied, guaranteeing 100% clean click-through, scroll, drag, and click to the underlying application.
+  - **Immediate Mode Redraw & Hotkey / Esc / Right-Click Return**:
+    - Updated `SetInputMode` to immediately call `Redraw()` on mode transitions so the layered window alpha changes synchronously between Draw (alpha = 1) and Pointer (alpha = 0).
+    - Registered Esc hotkey and right-click handler in `DesktopAnnotationOverlayWindow` to cleanly exit Draw mode.
+    - Added `WM_CAPTURECHANGED` handler to safely commit in-progress strokes if focus or capture is lost during drawing.
+  - **Cursor & GDI+ Lifecycle Robustness**:
+    - Shared cursors (`s_crosshairCursor`, `s_arrowCursor`) and ref-counted GDI+ tokens (`s_gdiplusToken`, `s_gdiplusRefCount`) to ensure leak-free multi-instance safety in automated tests and session recycling.
+  - **Authoritative Single-Source Synchronization & WDA_EXCLUDEFROMCAPTURE**:
+    - Connected desktop overlay strokes to authoritative `IAnnotationService` in normalized `(0..1, 0..1)` coordinate space.
+    - `UpdateOverlayTarget()` keeps `_annotationService.SetSourceContext(source, slideIndex)` aligned with live presentation changes.
+    - `DesktopAnnotationOverlayWindow` retains `WDA_EXCLUDEFROMCAPTURE` so Windows Graphics Capture excludes the desktop overlay, preventing double-rendering while `PresentationWindow` accurately renders matching strokes in Presentation Output.
+    - Minimizing, closing, or blacking out presentation automatically disarms Draw mode and hides the overlay.
+  - **Verification**: 549 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
   - **Navigation Group Replacing Redundant More Menu**:
     - Replaced the More popup (`...`) with a dedicated collapsible third group on the SwitchDeck: `Navigation`.
     - Final groups: `Presentation`, `Tools`, `Navigation`.

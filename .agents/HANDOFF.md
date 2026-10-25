@@ -3,66 +3,52 @@
 ---
 
 ## Task Details
-- **Task**: SwitchDeck Navigation & Music Playlist Stability Fix
+- **Task**: Live Application Annotation Fix (Draw Directly Over Source Application, Not Just Presentation Output)
 - **Branch**: `feature/modular-presenter-workspace`
-- **Date**: 2026-10-25T16:52:00+08:00 (UTC+8)
-- **Status**: Completed (Navigation group replacing More menu, Source Mode selection fixed synchronously with overlay hit exclusion, Music Player playlist button hang/crash resolved with null safety and non-client region updates, 545 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
+- **Date**: 2026-10-25T20:02:00+08:00 (UTC+8)
+- **Status**: Completed (Desktop overlay alpha=1 background hit-test interception in Draw mode, immediate mode Redraw on SetInputMode, WS_EX_TRANSPARENT & alpha=0 in Pointer mode, WDA_EXCLUDEFROMCAPTURE exclusion, shared cursors & ref-counted GDI+ tokens, 549 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
 
 ---
 
 ## 1. Objectives, Root Causes & Fixes
 
-1. **Dedicated Navigation Group Replacing Redundant More Menu (`Views/PresenterDockWindow.xaml`, `ViewModels/PresenterDockViewModel.cs`)**:
-   - *Problem*: The More menu (`...`) contained only Presentation Output Window and Control Dashboard, which was redundant as a floating popup.
-   - *Fix*: Created a dedicated collapsible third group: `Navigation`.
-     - Final groups: `Presentation`, `Tools`, `Navigation`.
-     - Collapsed: Text-based header button `Navigation  ChevronDown` (`DockGroupHeaderButtonStyle`).
-     - Expanded: `Navigation  ChevronUp` with direct action buttons: `Presentation Output` (`\uE714`) and `Control Dashboard` (`\uE80F`).
-     - Presentation Output brings the output window forward without restarting presentation or capture. Control Dashboard activates and restores `MainWindow` to the dashboard without closing presenter windows or stopping presentation.
-     - Removed obsolete More button (`ExpandedMoreButton`), `MoreMenuPanel`, and `PresenterDockMenuType.MoreOptions`.
-
-2. **Source Mode Selection Fix (`ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockMenuWindow.xaml.cs`, `Services/Annotations/DesktopAnnotationOverlayService.cs`)**:
-   - *Root Causes*:
-     1. `SetSwitchModeCommand.ExecuteAsync` awaited `SaveSettingsAsync()` before updating UI properties; background thread switching caused property change notifications to fail to marshal to the UI thread.
-     2. In multi-window presenter mode with active drawing/annotations, the transparent annotation overlay did not exclude the external popup menu HWND, intercepting clicks before they reached the menu items.
+1. **Direct Desktop Application Window Annotation (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+   - *Problem*: Presenters could select drawing tools on the Drawing Tools toolbar, but clicking/dragging over the actual application window (e.g. VS Code, Chrome) on their desktop failed to draw; drawing only responded when interacting with Presentation Output.
+   - *Root Cause*: In Win32 layered windows (`WS_EX_LAYERED`) updated with `UpdateLayeredWindow`, Windows DWM bypasses hit-testing for pixels with alpha = 0, letting mouse clicks and drags fall straight through to the underlying application window. In `DesktopAnnotationOverlayWindow.Redraw()`, the canvas was cleared with `0x00000000` (alpha = 0). When a user clicked to start drawing, the mouse cursor was over an alpha = 0 pixel, so Windows DWM passed the click through to the source app and never delivered `WM_LBUTTONDOWN` to the overlay.
    - *Fix*:
-     1. Added synchronous `SetSwitchMode(PresenterSwitchMode targetMode)` on `PresenterDockViewModel` that immediately updates `_presentationStateService.SetSwitchMode()`, updates `CurrentSettings.SwitchMode`, and calls `NotifyModeProperties()` directly on the UI thread before initiating asynchronous settings persistence.
-     2. Exposed `ActiveMenuWindowHandle` on `PresenterDockWindow`, `IPresenterDockService`, and `PresenterDockService`.
-     3. Updated `DesktopAnnotationOverlayService.IsPointInPresenterWindow` to check `_dockService.ActiveMenuWindowHandle`, guaranteeing that clicks over SwitchDeck popup menus are never intercepted by the annotation overlay.
+     - In Draw mode (`_inputMode == DesktopAnnotationInputMode.Draw`), the background is filled/cleared with `0x01000000` (alpha = 1, RGB = 0,0,0). At 1/255 (0.39% opacity), it is 100% imperceptible/transparent to human vision, but Windows DWM recognizes `alpha > 0` and delivers all mouse messages (`WM_NCHITTEST`, `WM_SETCURSOR`, `WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_LBUTTONUP`) to the overlay window across its entire surface.
+     - In Pointer mode, the background is cleared with `0` (alpha = 0) and `WS_EX_TRANSPARENT` is applied, guaranteeing 100% clean click-through, scroll, drag, and click to the underlying application.
 
-3. **Music Player Playlist Button Hang/Crash Fix (`Views/MusicPlayerWindow.xaml`, `Views/MusicPlayerWindow.xaml.cs`, `Models/Music/MusicPlaylist.cs`, `ViewModels/MusicPlayerWindowViewModel.cs`)**:
-   - *Root Causes*:
-     1. In `MusicPlayerWindow.xaml`, setting `DataContext="{x:Bind}"` on `<Button>` inside compiled `DataTemplate` triggered WinUI 3's recursive `DataContextChanged` -> `SetDataRoot` -> `Bindings.Update()` infinite loop / stack overflow on the UI thread when opening the playlist view.
-     2. In `Models/Music/MusicPlaylist.cs`, `TotalDuration`, `TrackCount`, `TrackCountText`, `SummaryText`, and `EmptyTracksVisibility` threw `NullReferenceException` if `Tracks` was null or during collection enumeration.
-     3. In `Views/MusicPlayerWindow.xaml.cs`, `WM_GETMINMAXINFO` in `WindowSubclassProc` returned zero without calling `DefSubclassProc` first, causing Windows to receive uninitialized/garbage memory for `ptMaxSize` and window bounds.
-     4. In `UpdateNonClientRegions`, `HeaderDragArea.TransformToVisual(null)` threw an exception when `MainPlayerGrid` was collapsed in Playlist view.
+2. **Immediate Mode Synchronous Redraw & Capture Lost Safeguard (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+   - *Root Cause*: `SetInputMode(mode)` updated `WS_EX_TRANSPARENT` via `SetWindowLong`, but did not immediately call `Redraw()`. When switching into Draw mode, the background remained alpha = 0 until a stroke was somehow triggered.
    - *Fix*:
-     1. Replaced `DataContext="{x:Bind}"` with safe `Tag="{x:Bind}"` on playlist/track buttons.
-     2. Hardened `MusicPlaylist.cs` properties with complete null and empty checks.
-     3. Added `PlaylistHeaderDragArea` around the playlist header title, and updated `UpdateNonClientRegions` to select `PlaylistHeaderDragArea` when `ViewModel.IsPlaylistView` is true.
-     4. Called `DefSubclassProc(hWnd, uMsg, wParam, lParam)` first in `WM_GETMINMAXINFO`.
-     5. Added `SelectPlaylist(MusicPlaylist? playlist)` to `MusicPlayerWindowViewModel` and bound playlist selection headers to `OnSelectPlaylistClicked`.
+     - In `SetInputMode`, immediately call `Redraw()` so that the layered window bitmap alpha updates synchronously between Draw (alpha = 1) and Pointer (alpha = 0).
+     - Added `WM_CAPTURECHANGED` handler to cleanly finalize and commit in-progress strokes to `_annotationService` if window focus or mouse capture is interrupted mid-stroke.
+     - Preserved Esc hotkey and right-click to return to Pointer mode.
 
-4. **Desktop Annotation Overlay Native Class Procedure Safety (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
-   - *Root Cause*: Window class procedure delegate was stored as an instance field rather than a static delegate, causing Windows to call into a garbage-collected delegate when multiple instances were created and destroyed during testing.
-   - *Fix*: Standardized on static `s_staticWndProc` and thread-safe instance dictionary `s_instances`.
+3. **Shared Cursors & Ref-Counted GDI+ Lifecycle (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+   - *Root Cause*: `_arrowCursor` and `_crosshairCursor` were instance fields initialized inside `if (_atom == 0)`, causing them to be `IntPtr.Zero` if a new window instance was created after the class atom was registered. Additionally, calling `GdiplusShutdown` in `Dispose` without ref-counting would break subsequent instances during unit test runs.
+   - *Fix*:
+     - Standardized on static `s_arrowCursor` and `s_crosshairCursor` loaded once and reused across all instances.
+     - Implemented static ref-counted GDI+ tokens (`s_gdiplusRefCount`, `s_gdiplusToken`) with thread-safe lock management.
+
+4. **Source Context Synchronization & State Disarming (`Services/Annotations/DesktopAnnotationOverlayService.cs`)**:
+   - *Fix*:
+     - In `UpdateOverlayTarget()`, automatically invoked `_annotationService.SetSourceContext(source, slideIndex)` to ensure strokes are isolated per-source even if Presentation Output is not yet created or is initializing.
+     - When presentation stops, enters blackout, or target window is minimized/closed, `DesktopAnnotationOverlayService` disarms Draw mode (`ExitDrawMode()`) and hides the overlay window, guaranteeing that no stray topmost window or hooks intercept mouse input after presentation shutdown.
 
 ---
 
 ## 2. Verification Evidence
 
 1. **Automated Test Suite**:
-   - Total Tests: **545 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
+   - Total Tests: **549 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
    - Command: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
-   - Added tests in `PresenterDockViewModelTests.cs`:
-     - `NavigationGroup_TogglesExpandCollapse_UpdatesGlyphAndVisibility`
-     - `NavigationGroup_CommandsRouteToServicesWithoutClosingPresenter`
-     - `SetSwitchMode_SynchronouslyUpdatesPresentationStateAndSettings`
-   - Added tests in `MusicPlayerWindowSyncTests.cs`:
-     - `MusicPlaylist_NullSafeProperties_DoNotThrowWithNullTracks`
-     - `SelectPlaylist_CallsServiceAndUpdatesActiveFlags`
-     - `TogglePlaylistView_Rapid20xSwitches_PreservesStateWithoutException` (20x rapid transitions)
-     - `PlayTrack_CallsServicePlayTrackAsync`
+   - Added tests in `DesktopAnnotationOverlayTests.cs`:
+     - `PresentationSourceChange_SynchronizesContextWithAnnotationService`
+     - `BlackoutOrStopPresentation_DisarmsDrawModeToPointer`
+     - `SingleSourceOfTruth_StrokesSharedBetweenSurfaces`
+     - `MultiInstance_GdiplusLifecycle_SafeAndIndependent`
 
 2. **Compilation**:
    - Debug x64: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64` -> **0 Warnings, 0 Errors**.
