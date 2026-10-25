@@ -747,7 +747,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
     public bool ShowPresentationCursor => _presentationCoordinator.ShowPresentationCursor;
 
-    public string PresentationCursorGlyph => ShowPresentationCursor ? "\uE890" : "\uED1A";
+    public string PresentationCursorGlyph => "\uE8B0"; // Standard mouse pointer / arrow cursor icon
 
     public string PresentationCursorTooltip => ShowPresentationCursor
         ? "Hide Presentation Cursor"
@@ -855,18 +855,6 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     public void OpenMusicPlayer() => ToggleMusicPlayer();
-
-    [RelayCommand]
-    public void MinimizeAll()
-    {
-        _coordinator?.MinimizeAll();
-    }
-
-    [RelayCommand]
-    public void RestoreAll()
-    {
-        _coordinator?.RestoreAll();
-    }
 
     [RelayCommand]
     private void UnqueueSource(CaptureSource? source)
@@ -1107,7 +1095,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
             string windowDesc = windowState switch
             {
                 Models.Presenter.PresenterWindowState.Visible => "Window: Open",
-                Models.Presenter.PresenterWindowState.Minimized => "Window: Minimized to Floating Badge",
+                Models.Presenter.PresenterWindowState.Minimized => "Window: Hidden",
                 _ => "Window: Closed"
             };
 

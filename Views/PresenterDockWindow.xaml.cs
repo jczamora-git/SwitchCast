@@ -49,6 +49,7 @@ public sealed partial class PresenterDockWindow : Window
     private bool _hasUserPreferredPosition;
     private int _userPreferredX;
     private int _userPreferredY;
+    private bool _nonClientRegionsPending;
 
     public PresenterDockWindow()
     {
@@ -68,6 +69,7 @@ public sealed partial class PresenterDockWindow : Window
 
         DockCardBorder.Loaded += OnDockCardLoaded;
         DockCardBorder.SizeChanged += OnDockCardSizeChanged;
+        DockCardBorder.LayoutUpdated += OnDockCardLayoutUpdated;
     }
 
     public PresenterDockViewModel ViewModel { get; }
@@ -255,6 +257,15 @@ public sealed partial class PresenterDockWindow : Window
         }
     }
 
+    private void OnDockCardLayoutUpdated(object? sender, object e)
+    {
+        if (_nonClientRegionsPending && !_isClosed && WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+        {
+            _nonClientRegionsPending = false;
+            UpdateNonClientRegions();
+        }
+    }
+
     private void UpdateNonClientRegions()
     {
         if (_isClosed || _nonClientPointerSource is null || _appWindow is null || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
@@ -303,7 +314,7 @@ public sealed partial class PresenterDockWindow : Window
         for (int i = 0; i < count; i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is FrameworkElement fe && fe.Visibility == Visibility.Visible)
+            if (child is FrameworkElement fe && fe.Visibility == Visibility.Visible && fe.ActualWidth > 0 && fe.ActualHeight > 0)
             {
                 if (IsDirectInteractiveControl(fe))
                 {
@@ -442,7 +453,7 @@ public sealed partial class PresenterDockWindow : Window
 
     private void OnModeSelectorClicked(object sender, RoutedEventArgs e)
     {
-        ToggleMenuWindow(PresenterDockMenuType.SwitchMode, ExpandedSourceButton);
+        ToggleMenuWindow(PresenterDockMenuType.SwitchMode, ExpandedModeButton);
     }
 
     private void OnMoreOptionsClicked(object sender, RoutedEventArgs e)
@@ -517,7 +528,8 @@ public sealed partial class PresenterDockWindow : Window
             e.PropertyName == nameof(ViewModel.PowerPointRowVisibility) ||
             e.PropertyName == nameof(ViewModel.VideoPlaybackRowVisibility))
         {
-            DispatcherQueue.TryEnqueue(UpdateNonClientRegions);
+            _nonClientRegionsPending = true;
+            DockCardBorder?.InvalidateArrange();
         }
     }
 
@@ -594,16 +606,11 @@ public sealed partial class PresenterDockWindow : Window
                 DrawingIcon.Foreground = ViewModel.IsDrawingArmed ? accentBrush : primaryTextBrush;
             }
 
-            // 6. Music Player Visibility & Audio status
+            // 6. Music Player Visibility (represents window visibility, not audio playback)
             if (ViewModel.IsMusicPlayerVisible)
             {
                 ExpandedMusicButton.Background = accentBrush;
                 ExpandedMusicIcon.Foreground = whiteBrush;
-            }
-            else if (ViewModel.IsBackgroundMusicPlaying)
-            {
-                ExpandedMusicButton.Background = subtleBrush;
-                ExpandedMusicIcon.Foreground = ViewModel.IsBackgroundMusicMuted ? secondaryTextBrush : accentBrush;
             }
             else
             {
@@ -659,20 +666,8 @@ public sealed partial class PresenterDockWindow : Window
 
     private async Task<bool> ShowCloseConfirmationDialogAsync()
     {
-        if (_isClosed || Content is null || Content.XamlRoot is null) return false;
-
-        var dialog = new ContentDialog
-        {
-            Title = "Stop Presentation?",
-            Content = "Are you sure you want to stop the live presentation and close SwitchDeck?",
-            PrimaryButtonText = "Stop & Close",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = Content.XamlRoot
-        };
-
-        var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary;
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return false;
+        return await PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle);
     }
 
     private void OnWindowClosed(object sender, WindowEventArgs args)

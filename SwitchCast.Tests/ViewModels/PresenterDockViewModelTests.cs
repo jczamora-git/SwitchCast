@@ -657,7 +657,7 @@ public class PresenterDockViewModelTests
             _mockSettingsService.Object);
 
         Assert.True(vm.ShowPresentationCursor);
-        Assert.Equal("\uE890", vm.PresentationCursorGlyph);
+        Assert.Equal("\uE8B0", vm.PresentationCursorGlyph);
         Assert.Equal("Hide Presentation Cursor", vm.PresentationCursorTooltip);
         Assert.Equal(1.0, vm.PresentationCursorOpacity);
 
@@ -827,6 +827,138 @@ public class PresenterDockViewModelTests
         Assert.True(vm.IsDrawingToolbarVisible);
         Assert.False(vm.IsMusicPlayerVisible);
         Assert.Contains("Hide Drawing Tools", vm.DrawingButtonTooltip);
+        Assert.Contains("Click to show player", vm.MusicButtonTooltip);
+    }
+
+    [Fact]
+    public void ToggleGroups_RapidRepeatedToggling_MaintainsConsistentState()
+    {
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object);
+
+        bool initialToolsState = vm.IsToolsGroupExpanded;
+        bool initialPresentationState = vm.IsPresentationGroupExpanded;
+
+        // Toggle Tools group rapidly 20 times (even count -> should return to initial state)
+        for (int i = 0; i < 20; i++)
+        {
+            vm.ToggleToolsGroupCommand.Execute(null);
+            bool expectedTools = (i % 2 == 0) ? !initialToolsState : initialToolsState;
+            Assert.Equal(expectedTools, vm.IsToolsGroupExpanded);
+            Assert.Equal(expectedTools ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed, vm.ToolsExpandedVisibility);
+            Assert.Equal(expectedTools ? "\uE70E" : "\uE70D", vm.ToolsGroupChevronGlyph);
+        }
+        Assert.Equal(initialToolsState, vm.IsToolsGroupExpanded);
+
+        // Toggle Presentation group rapidly 20 times (even count -> should return to initial state)
+        for (int i = 0; i < 20; i++)
+        {
+            vm.TogglePresentationGroupCommand.Execute(null);
+            bool expectedPres = (i % 2 == 0) ? !initialPresentationState : initialPresentationState;
+            Assert.Equal(expectedPres, vm.IsPresentationGroupExpanded);
+            Assert.Equal(expectedPres ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationExpandedVisibility);
+            Assert.Equal(expectedPres ? "\uE70E" : "\uE70D", vm.PresentationGroupChevronGlyph);
+        }
+        Assert.Equal(initialPresentationState, vm.IsPresentationGroupExpanded);
+    }
+
+    [Fact]
+    public void GroupHeaders_ProvideCorrectTextAndChevronGlyphs()
+    {
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object);
+
+        // Ensure collapsed
+        if (vm.IsPresentationGroupExpanded) vm.TogglePresentationGroupCommand.Execute(null);
+        if (vm.IsToolsGroupExpanded) vm.ToggleToolsGroupCommand.Execute(null);
+
+        Assert.Equal("\uE70D", vm.PresentationGroupChevronGlyph); // ChevronDown
+        Assert.Equal("\uE70D", vm.ToolsGroupChevronGlyph); // ChevronDown
+        Assert.Equal("Expand Presentation Controls", vm.PresentationGroupHeaderTooltip);
+        Assert.Equal("Expand Presenter Tools", vm.ToolsGroupHeaderTooltip);
+
+        // Expand
+        vm.TogglePresentationGroupCommand.Execute(null);
+        vm.ToggleToolsGroupCommand.Execute(null);
+
+        Assert.Equal("\uE70E", vm.PresentationGroupChevronGlyph); // ChevronUp
+        Assert.Equal("\uE70E", vm.ToolsGroupChevronGlyph); // ChevronUp
+        Assert.Equal("Collapse Presentation Controls", vm.PresentationGroupHeaderTooltip);
+        Assert.Equal("Collapse Presenter Tools", vm.ToolsGroupHeaderTooltip);
+    }
+
+    [Fact]
+    public async Task SwitchModeBadge_And_SetSwitchModeCommand_UpdatesPresentationState()
+    {
+        _mockStateService.SetupGet(s => s.SwitchMode).Returns(PresenterSwitchMode.ActiveAndLive);
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object);
+
+        Assert.Equal("A+L", vm.SwitchModeBadge);
+
+        await vm.SetSwitchModeCommand.ExecuteAsync(PresenterSwitchMode.ActiveOnly);
+        _mockStateService.Verify(s => s.SetSwitchMode(PresenterSwitchMode.ActiveOnly), Times.Once);
+
+        await vm.SetSwitchModeCommand.ExecuteAsync(PresenterSwitchMode.LiveOnly);
+        _mockStateService.Verify(s => s.SetSwitchMode(PresenterSwitchMode.LiveOnly), Times.Once);
+    }
+
+    [Fact]
+    public void FullscreenInPresentationGroup_ProvidesStateAwareGlyphAndTooltip()
+    {
+        _mockWindowService.SetupGet(w => w.IsWindowOpen).Returns(true);
+        _mockWindowService.SetupGet(w => w.DisplayMode).Returns(PresentationDisplayMode.Windowed);
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object);
+
+        Assert.Equal("\uE740", vm.FullscreenButtonGlyph); // Enter Fullscreen
+        Assert.Equal("Enter Fullscreen Presentation", vm.FullscreenButtonTooltip);
+
+        vm.ToggleFullscreenCommand.Execute(null);
+        _mockWindowService.Verify(w => w.ToggleDisplayMode(), Times.Once);
+
+        _mockWindowService.SetupGet(w => w.DisplayMode).Returns(PresentationDisplayMode.Fullscreen);
+        _mockWindowService.Raise(w => w.DisplayModeChanged += null, _mockWindowService.Object, PresentationDisplayMode.Fullscreen);
+
+        Assert.Equal("\uE73F", vm.FullscreenButtonGlyph); // Exit Fullscreen
+        Assert.Equal("Exit Fullscreen Presentation", vm.FullscreenButtonTooltip);
+    }
+
+    [Fact]
+    public void MusicButton_VisibilityTooltipReflectsHiddenStateWithoutBadge()
+    {
+        var mockWindowCoordinator = new Mock<IPresenterWindowCoordinator>();
+        mockWindowCoordinator.Setup(c => c.GetWindowState(PresenterWindowKind.MusicPlayer))
+            .Returns(PresenterWindowState.Minimized);
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object,
+            coordinator: mockWindowCoordinator.Object);
+
+        Assert.Contains("Window: Hidden", vm.MusicButtonTooltip);
+        Assert.DoesNotContain("Badge", vm.MusicButtonTooltip);
         Assert.Contains("Click to show player", vm.MusicButtonTooltip);
     }
 }

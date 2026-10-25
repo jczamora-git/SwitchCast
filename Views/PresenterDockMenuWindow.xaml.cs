@@ -141,12 +141,9 @@ public sealed partial class PresenterDockMenuWindow : Window
             case PresenterDockMenuType.MoreOptions:
             default:
                 MoreMenuPanel.Visibility = Visibility.Visible;
-                CheckMoreActiveAndLive.Visibility = _viewModel.IsModeActiveAndLive ? Visibility.Visible : Visibility.Collapsed;
-                CheckMoreActiveOnly.Visibility = _viewModel.IsModeActiveOnly ? Visibility.Visible : Visibility.Collapsed;
-                CheckMoreLiveOnly.Visibility = _viewModel.IsModeLiveOnly ? Visibility.Visible : Visibility.Collapsed;
 
                 desiredWidthDip = 260.0;
-                double baseHeight = 320.0;
+                double baseHeight = 105.0;
                 if (_viewModel.IsActiveSourceVideo)
                 {
                     baseHeight += 120.0;
@@ -340,27 +337,9 @@ public sealed partial class PresenterDockMenuWindow : Window
         _viewModel.OpenMusicPlayerCommand.Execute(null);
     }
 
-    private void OnMinimizeAllClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.MinimizeAllCommand.Execute(null);
-    }
-
-    private void OnRestoreAllClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.RestoreAllCommand.Execute(null);
-    }
-
     private void OnToggleMuteClicked(object sender, RoutedEventArgs e)
     {
         _viewModel.ToggleMediaMuteCommand.Execute(null);
-    }
-
-    private void OnToggleFullscreenClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.ToggleFullscreenCommand.Execute(null);
     }
 
     private void OnMusicSeekSliderPointerPressed(object sender, PointerRoutedEventArgs e)

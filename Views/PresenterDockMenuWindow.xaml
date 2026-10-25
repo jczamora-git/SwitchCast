@@ -200,47 +200,7 @@
                               HorizontalScrollBarVisibility="Disabled"
                               MaxHeight="480">
                     <StackPanel x:Name="MoreMenuPanel" Visibility="Collapsed" Spacing="4" Width="250" Padding="2,2,4,2">
-                        <!-- 1. SOURCE MODE -->
-                        <TextBlock Text="SOURCE MODE" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="6,2,0,0" />
-                        <StackPanel Spacing="1">
-                            <!-- Active + Live (A+L) -->
-                            <Button Click="OnModeActiveAndLiveClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon x:Name="CheckMoreActiveAndLive" Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="Active + Live (A+L)" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
-                            <!-- Active Only (A) -->
-                            <Button Click="OnModeActiveOnlyClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon x:Name="CheckMoreActiveOnly" Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="Active Only (A)" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
-                            <!-- Live Only (L) -->
-                            <Button Click="OnModeLiveOnlyClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon x:Name="CheckMoreLiveOnly" Glyph="&#xE73E;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="Live Only (L)" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
-                        </StackPanel>
-
-                        <Rectangle Height="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,2" />
-
-                        <!-- 2. PRESENTATION -->
+                        <!-- 1. PRESENTATION -->
                         <TextBlock Text="PRESENTATION" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="6,2,0,0" />
                         <StackPanel Spacing="1">
                             <Button Click="OnShowOutputWindowClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
@@ -253,18 +213,6 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE80F;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Text="Control Dashboard" FontSize="11" />
-                                </StackPanel>
-                            </Button>
-                            <Button Click="OnMinimizeAllClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE921;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="Minimize All Presenter Windows" FontSize="11" />
-                                </StackPanel>
-                            </Button>
-                            <Button Click="OnRestoreAllClicked" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE738;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                                    <TextBlock Text="Restore All Presenter Windows" FontSize="11" />
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -345,25 +293,6 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
-
-                        <Rectangle Height="1" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,2" />
-
-                        <!-- 5. DISPLAY -->
-                        <TextBlock Text="DISPLAY" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Margin="6,2,0,0" />
-                        <StackPanel Spacing="1">
-                            <Button Click="OnToggleFullscreenClicked" IsEnabled="{x:Bind ViewModel.CanToggleFullscreen, Mode=OneWay}" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="{x:Bind ViewModel.FullscreenButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                                    <TextBlock Text="{x:Bind ViewModel.FullscreenButtonTooltip, Mode=OneWay}" FontSize="11" />
-                                </StackPanel>
-                            </Button>
-                            <Button Command="{x:Bind ViewModel.TogglePresentationCursorCommand}" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="{x:Bind ViewModel.PresentationCursorGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
-                                    <TextBlock Text="{x:Bind ViewModel.PresentationCursorTooltip, Mode=OneWay}" FontSize="11" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 

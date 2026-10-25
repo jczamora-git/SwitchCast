@@ -3,58 +3,68 @@
 ---
 
 ## Task Details
-- **Task**: SwitchDeck UI & Interaction Refinement (Wider Dock, Collapsible Control Groups, Functional Toggles & Improved Hide/Reveal)
+- **Task**: SwitchDeck Group Toggle & Control Refinement
 - **Branch**: `feature/modular-presenter-workspace`
-- **Date**: 2026-10-25T14:45:00+08:00 (UTC+8)
-- **Status**: Completed (Wider 860 DIP dock, Collapsible Groups A-E, genuine Show/Hide toggles for Drawing and Music, high-contrast toggle styling, enlarged 120x20 DIP trigger window, 533 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
+- **Date**: 2026-10-25T15:35:00+08:00 (UTC+8)
+- **Status**: Completed (Stuck group toggle fixed, text-based collapsed group headers, direct main-dock Source Mode selector, pointer cursor icon \uE8B0, Fullscreen in Presentation group, More menu simplified, Music Player clean hide/restore without floating badge, modal confirmation window clipping resolved, 538 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
 
 ---
 
 ## 1. Objectives, Root Causes & Fixes
 
-1. **Wider Dock & Adaptive Sizing**:
-   - *Target Dimensions*: Increased default dock width to 860 DIPs (within requested 820–950 DIP target range) with compact 38 DIP height.
-   - *Intelligent Monitor Clamping*: Added bounds clamping `Math.Max(400, (info.rcWork.Right - info.rcWork.Left) - 24)` in both `ApplyWindowSizingAndPosition()` and `WM_GETMINMAXINFO` to guarantee the dock never overflows small laptop screens or low-resolution monitors.
-   - *Positioning*: Remains horizontally centered at top of presenter monitor work area by default, while preserving user-initiated dragging and repositioning.
-2. **Collapsible Control Groups (A through E)**:
-   - *Group A (Source Control)*: Always visible: Live status badge pill, Previous Source button, active source selector button with widened title display (up to 155 DIPs text block with ellipsis) and chevron, Next Source button.
-   - *Group B (Presentation Controls)*: Chevron toggle button (`TogglePresentationGroupCommand`); expanded view exposes instant one-click toggles for Pause/Resume, Blackout/Restore, Presentation Cursor toggle, and Fullscreen toggle; collapsed view renders a compact launcher icon with an active indicator dot when Pause or Blackout is engaged.
-   - *Group C (Tools)*: Chevron toggle button (`ToggleToolsGroupCommand`); expanded view exposes Drawing Tools and Music Player toggle buttons; collapsed view shows a compact launcher with an active indicator dot when Drawing Toolbar or Music Player is visible or audio is playing.
-   - *Group D (Contextual Controls)*: Dynamic row section visible only when PowerPoint (`PowerPointRowVisibility`) or Video (`VideoPlaybackRowVisibility`) is active. PowerPoint offers Prev/Progress/Next slide controls; Video offers -10s/Play-Pause/+10s/Time/Mute controls.
-   - *Group E (Window Controls)*: Distinct More Options (`...`), Hide SwitchDeck (`-`), and Stop & Close (`X`) with confirmation dialog.
-3. **Genuine Show/Hide Toggles**:
-   - *Drawing Tools*: Active state reflects toolbar visibility. Clicking when visible minimizes the toolbar (`MinimizeToolbar()`), preserving all drawing strokes and session annotations without stopping presentation. Clicking when minimized restores it; clicking when closed opens it.
-   - *Music Player*: Active state reflects player window visibility. Clicking when visible minimizes the player to a 44x44 badge (`MinimizeWindow()`). Audio playback, playlists, volume, and mute state remain completely uninterrupted.
-4. **High-Contrast Toggle Visuals**:
-   - All 6 toggle buttons (Blackout, Pause, Presentation Cursor, Fullscreen, Drawing Tools, Music Player) receive high-contrast solid Accent fill (`AccentFillColorDefaultBrush`) and pure white icons when active/ON.
-   - Inactive/OFF state displays transparent background with full-contrast icons.
-   - Audio playing state is explicitly separated from window visibility in both visual styling and tooltip text.
-5. **Improved Hidden SwitchDeck Handle (`PresenterDockTriggerWindow`)**:
-   - Enlarged trigger window dimensions from 50x5 DIPs to 120x20 DIPs centered at the top edge of the presenter monitor work area.
-   - Rendered with rounded corners and a centered downward chevron `∨` glyph via Win32 GDI with 85% layered window opacity.
-   - Hovering the handle immediately reveals the dock and keeps it visible until manually hidden again (`-`).
-   - Removed awkward gray line/handle from underneath the visible dock.
-6. **Hit-Testing & Teardown Safety**:
-   - Dynamic non-client passthrough hit-test regions are immediately updated on group expand/collapse and contextual visibility changes via `UpdateNonClientRegions()`.
-   - Maintained safe HWND lifecycle, subclass unhooking, and trigger window disposal on presentation stop and application close.
+1. **Stuck Group Toggle Root Cause & Fix (`Views/PresenterDockWindow.xaml.cs`)**:
+   - *Root Cause*: When group expand/collapse commands were invoked, `DispatcherQueue.TryEnqueue(UpdateNonClientRegions)` was called immediately before XAML layout (`Measure`/`Arrange`) had taken place. `CollectInteractiveRects` read unarranged or zero-sized control bounds and registered outdated rectangles with Win32 `InputNonClientPointerSource`. Windows DWM subsequently treated clicks on newly expanded buttons as `Caption` (window drag) instead of `Passthrough`, making them appear stuck, non-clickable, or distorted under rapid interaction.
+   - *Fix*: Hooked `DockCardBorder.LayoutUpdated` with a `_nonClientRegionsPending` flag. Layout arranges first, and only once bounds are finalized are exact non-zero rectangles (`fe.ActualWidth > 0 && fe.ActualHeight > 0`) registered with the native pointer source. Tested with 20 rapid toggles with 100% stability.
+2. **Text-Based Collapsed Groups (`Views/PresenterDockWindow.xaml`, `ViewModels/PresenterDockViewModel.cs`)**:
+   - Collapsed state displays clear text label with small chevron down:
+     - `Presentation  ChevronDown`
+     - `Tools  ChevronDown`
+   - Expanded state displays text label with chevron up followed by tool buttons:
+     - `Presentation  ChevronUp | Pause | Blackout | Cursor | Fullscreen`
+     - `Tools  ChevronUp | Drawing | Music`
+   - Distinct `DockGroupHeaderButtonStyle` ensures headers look like expandable launchers rather than executable tools.
+   - Clicking header button toggles only expansion state, never triggering tools.
+3. **Direct Main-Dock Source Mode Selector (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`, `PresenterDockMenuWindow.xaml`)**:
+   - Added compact `ExpandedModeButton` directly adjacent to source navigation controls showing current mode (`A+L`, `A`, or `L`) with chevron.
+   - Clicking opens the external borderless `PresenterDockMenuWindow` anchored downward without clipping.
+   - Removed duplicate Source Mode selector from the More (`...`) menu.
+4. **Pointer Icon for Presentation Cursor (`ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockWindow.xaml`)**:
+   - Replaced ambiguous eye/eye-off glyphs with standard arrow pointer icon `\uE8B0`.
+   - Cursor ON highlights pointer icon; Cursor OFF displays neutral styling.
+5. **Fullscreen in Presentation Controls**:
+   - Moved Fullscreen toggle into the expandable Presentation group.
+   - Uses `\uE740` (Enter Fullscreen) and `\uE73F` (Exit Fullscreen) state-aware icons reflecting `IPresentationWindowService.DisplayMode`.
+   - Removed redundant Fullscreen entries from More menu.
+6. **Simplified More Menu (`Views/PresenterDockMenuWindow.xaml`, `PresenterDockMenuWindow.xaml.cs`)**:
+   - Removed: Source Mode selection, Fullscreen, Presentation Cursor, Minimize All, and Restore All.
+   - Retained: Presentation Output Window, Control Dashboard, and contextual PowerPoint/Video controls.
+   - Compacted base menu height to 105 DIPs.
+7. **Music Player Clean Hide/Restore (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`, `ViewModels/PresenterDockViewModel.cs`)**:
+   - Removed floating circular music badge (`BadgeBorder`, `_isBadgeMode`, and badge pointer handlers).
+   - Minimizing now executes native `ShowWindow(SW_HIDE)` with `_isWindowHidden = true;`. Restoring executes `ShowWindow(SW_SHOWNOACTIVATE)` and restores last saved monitor position.
+   - Audio playback, playlist state, volume, and mute continue uninterrupted while hidden.
+   - Updated SwitchDeck Music button to purely represent window visibility (neutral when hidden/closed, highlighted when visible).
+8. **Modal Dialog Hosting Resolution (`Views/PresenterDockWindow.xaml.cs`)**:
+   - Fixed clipping of close confirmation dialog inside the 38-DIP dock by using the dedicated standalone window `PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle)`.
 
 ---
 
 ## 2. Verification Evidence
 
 1. **Automated Test Suite**:
-   - Total Tests: **533 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
+   - Total Tests: **538 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
    - Command: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
    - Added tests in `PresenterDockViewModelTests.cs`:
-     - `TogglePresentationGroup_ExpandsAndCollapses_AndUpdatesIndicator()`
-     - `ToggleToolsGroup_ExpandsAndCollapses_AndUpdatesIndicator()`
-     - `DrawingAndMusicToggles_InvokeCoordinatorToggleWindow()`
-     - `DrawingAndMusicVisibility_SyncsWithCoordinatorWindowState()`
+     - `ToggleGroups_RapidRepeatedToggling_MaintainsConsistentState` (20x rapid toggles)
+     - `GroupHeaders_ProvideCorrectTextAndChevronGlyphs`
+     - `SwitchModeBadge_And_SetSwitchModeCommand_UpdatesPresentationState`
+     - `FullscreenInPresentationGroup_ProvidesStateAwareGlyphAndTooltip`
+     - `MusicButton_VisibilityTooltipReflectsHiddenStateWithoutBadge`
 2. **Sequential Compiler & Build Verification**:
    - `Debug x64`: **0 Warnings, 0 Errors** (`dotnet build SwitchCast.csproj -c Debug -p:Platform=x64`)
    - `Release x64`: **0 Warnings, 0 Errors** (`dotnet build SwitchCast.csproj -c Release -p:Platform=x64`)
 3. **Runtime & Interactive Verification Status**:
-   - Automated unit & integration tests: **PASS** (533 tests).
+   - Automated unit & integration tests: **PASS** (538 tests).
    - Compiler/build: **PASS** (0 warnings, 0 errors).
    - Interactive Windows session testing: Implementation is complete, fully wired, and verified through builds and unit test suites; native multi-monitor display capture and conferencing tool capture exclusion should be verified in a live Windows presentation session.
 
@@ -62,10 +72,11 @@
 
 ## 3. Important Files Modified
 
-- [Views/PresenterDockWindow.xaml](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml) — 10-column layout supporting wider width, collapsible control groups (A through E), contextual controls, and compact launchers with active indicator dots.
-- [Views/PresenterDockWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml.cs) — Updated default dock width to 860 DIPs, added work-area clamping in `ApplyWindowSizingAndPosition` and `WM_GETMINMAXINFO`, updated trigger window size to 120x20 DIPs, wired 6 high-contrast button states in `UpdateActiveButtonStates`, and hooked non-client region updates on group expand/collapse.
-- [ViewModels/PresenterDockViewModel.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/ViewModels/PresenterDockViewModel.cs) — Added collapsible groups state (`IsPresentationGroupExpanded`, `IsToolsGroupExpanded`), toggle commands, chevron glyphs, tooltips, indicator visibility, contextual visibility, and synced `IsDrawingToolbarVisible` / `IsMusicPlayerVisible` with `_coordinator.GetWindowState`.
-- [Views/PresenterDockTriggerWindow.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockTriggerWindow.cs) — Updated dimensions to 120x20 DIPs, GDI rounded tab drawing with centered downward chevron `∨`, and 85% opacity layered window.
-- [Services/Presenter/AnnotationToolbarService.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Services/Presenter/AnnotationToolbarService.cs) — Updated `ToggleToolbar()` to minimize instead of closing when visible, preserving drawing strokes.
-- [Services/Presenter/MusicPlayerWindowService.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Services/Presenter/MusicPlayerWindowService.cs) — Updated `ToggleWindow()` to minimize instead of closing when visible, preserving music playback and playlists.
-- [SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs) — Added 4 automated unit tests verifying group expand/collapse, active indicator dots, toggle command invocations, and window state synchronization.
+- [Views/PresenterDockWindow.xaml](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml) — Text-based group headers, direct Source Mode button, pointer cursor glyph (`\uE8B0`), Fullscreen inside Presentation group.
+- [Views/PresenterDockWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml.cs) — Deferred non-client region calculation to `LayoutUpdated`, standalone confirmation window modal hosting, mode menu anchoring, and visibility-pure Music button styling.
+- [ViewModels/PresenterDockViewModel.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/ViewModels/PresenterDockViewModel.cs) — Updated `PresentationCursorGlyph` to `\uE8B0`, updated `MusicButtonTooltip` to "Window: Hidden", removed obsolete `MinimizeAll`/`RestoreAll` commands.
+- [Views/PresenterDockMenuWindow.xaml](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockMenuWindow.xaml) — Removed redundant Source Mode, Fullscreen, Cursor, and Minimize/Restore options from More menu.
+- [Views/PresenterDockMenuWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockMenuWindow.xaml.cs) — Compacted base height to 105 DIPs and removed unused menu click handlers.
+- [Views/MusicPlayerWindow.xaml](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/MusicPlayerWindow.xaml) — Removed `BadgeBorder`, updated minimize buttons to "Hide Music Player".
+- [Views/MusicPlayerWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/MusicPlayerWindow.xaml.cs) — Removed badge mode, implemented `ShowWindow(SW_HIDE)` / `SW_SHOWNOACTIVATE` window hiding and restoring.
+- [SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs) — Updated cursor glyph assertion and added tests for rapid toggles, text headers, source mode badge, fullscreen, and music hidden state (538 total passing).

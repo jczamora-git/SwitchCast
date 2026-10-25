@@ -8,12 +8,43 @@ This is the authoritative progress, state, and environmental tracking document f
 
 - **Project**: SwitchCast
 - **Current Version**: v1.5.1
-- **Overall Status**: **Built, Packaged & Verified v1.5.1 (SwitchDeck UI & Interaction Refinement: Wider 860 DIP Dock, Collapsible Control Groups A-E, Genuine Show/Hide Toggles for Drawing Tools & Music Player, High-Contrast Toggle Visuals, Improved 120x20 DIP Reveal Trigger Window with Chevron, 533 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T14:45:00+08:00 (UTC+8)
+- **Overall Status**: **Built, Packaged & Verified v1.5.1 (SwitchDeck Group Toggle & Control Refinement: Stable Text-Based Group Headers, Direct Main-Dock Source Mode Selector, Pointer Cursor Icon \uE8B0, Fullscreen in Presentation Group, More Menu Simplified, Music Player Clean Hide/Restore without Floating Badge, Modal Dialog Hosting via Standalone Window, Deferred Non-Client Passthrough Sizing on LayoutUpdated, 538 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T15:35:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
+
+- [x] **SwitchCast SwitchDeck Group Toggle & Control Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Stuck Group Toggle Root Cause & Fix**:
+    - Identified that `DispatcherQueue.TryEnqueue(UpdateNonClientRegions)` was executing before XAML layout (`Measure`/`Arrange`) completed, registering stale button bounds with Win32 `InputNonClientPointerSource` and causing Windows DWM to treat clicks on expanded buttons as `Caption` (window drag).
+    - Resolved by hooking `DockCardBorder.LayoutUpdated` with a `_nonClientRegionsPending` flag and filtering out elements with non-positive dimensions (`fe.ActualWidth > 0 && fe.ActualHeight > 0`). Clicking is now 100% reliable under rapid toggling with zero stuck states, zero distorted glyphs, and zero coordinate desynchronization.
+  - **Text-Based Collapsed Group Headers**:
+    - Replaced icon-only group launchers with clean text-based headers and chevrons:
+      - Presentation Group: `Presentation  ChevronDown` (collapsed) / `Presentation  ChevronUp | Pause | Blackout | Cursor | Fullscreen` (expanded).
+      - Tools Group: `Tools  ChevronDown` (collapsed) / `Tools  ChevronUp | Drawing | Music` (expanded).
+    - Headers feature distinct badge styling (`DockGroupHeaderButtonStyle`) so they cannot be confused with executable tools.
+    - Clicking the header toggles only group expansion; it never triggers Pause, Blackout, Cursor, Fullscreen, Drawing, or Music.
+  - **Direct Main-Dock Source Mode Selector**:
+    - Added compact mode selector button (`ExpandedModeButton`) directly adjacent to source navigation controls displaying current mode (`A+L`, `A`, or `L`) with dropdown chevron.
+    - Opens unclipped external popup menu anchored to the button; selecting a mode updates authoritative presentation state without triggering accidental source switches.
+  - **Pointer Icon for Presentation Cursor**:
+    - Replaced confusing eye/eye-off glyphs with recognizable standard mouse pointer arrow cursor icon (`\uE8B0`).
+    - Cursor ON displays highlighted active state and tooltip "Hide Presentation Cursor"; Cursor OFF displays neutral state and tooltip "Show Presentation Cursor".
+  - **Fullscreen in Presentation Group**:
+    - Moved Fullscreen toggle into the expandable Presentation group with state-aware icon (`\uE740` windowed / `\uE73F` fullscreen) bound to `IPresentationWindowService.DisplayMode`.
+  - **Simplified More Menu**:
+    - Removed redundant Source Mode selection, Fullscreen, Cursor, and Minimize/Restore All options from `PresenterDockMenuWindow`.
+    - Retained core secondary actions: Presentation Output Window, Control Dashboard, and contextual PowerPoint/Video transport controls.
+    - Compacted base popup height to 105 DIPs (+60 DIPs for PowerPoint, +120 DIPs for Video).
+  - **Music Player Hide/Restore without Floating Badge**:
+    - Removed floating circular music icon/badge mode (`BadgeBorder`) from `MusicPlayerWindow`.
+    - Minimized state now performs native window hiding via `ShowWindow(SW_HIDE)` with `_isWindowHidden = true;`. Restoring unhides via `ShowWindow(SW_SHOWNOACTIVATE)` and restores last saved session position in monitor work area.
+    - Music playback, playlists, volume, and mute state remain completely uninterrupted when the window is hidden.
+    - Close button on Music window remains functional, disposing window without terminating the background music service.
+  - **Modal Dialog Hosting Resolution**:
+    - Replaced clipped 38-DIP `ContentDialog` with dedicated standalone topmost window `PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle)`.
+  - **Verification**: 538 automated unit tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
 
 - [x] **SwitchCast SwitchDeck UI & Interaction Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
   - **Wider Dock & Adaptive Sizing**:

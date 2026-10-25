@@ -25,21 +25,17 @@ public sealed partial class MusicPlayerWindow : Window
     private const double FixedPlayerWidthDip = 320.0;
     private const double NowPlayingHeightDip = 190.0;
     private const double PlaylistViewHeightDip = 265.0;
-    private const double BadgeSizeDip = 44.0;
-
     private static PointInt32? _lastSessionPosition;
 
     private AppWindow? _appWindow;
     private InputNonClientPointerSource? _nonClientPointerSource;
     private readonly SUBCLASSPROC _subclassProc;
     private bool _isClosed;
-    private bool _isBadgeMode;
-    private Windows.Foundation.Point _badgePressPos;
-    private bool _badgeWasDragged;
+    private bool _isWindowHidden;
 
     public MusicPlayerWindowViewModel ViewModel { get; }
     public IntPtr WindowHandle { get; private set; }
-    public bool IsMinimized => _isBadgeMode;
+    public bool IsMinimized => _isWindowHidden;
 
     public event EventHandler? Minimized;
     public event EventHandler? Restored;
@@ -107,39 +103,19 @@ public sealed partial class MusicPlayerWindow : Window
 
     public void Minimize()
     {
-        if (_isBadgeMode || _isClosed || WindowHandle == IntPtr.Zero) return;
+        if (_isWindowHidden || _isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        _isBadgeMode = true;
-
-        PlayerCardBorder.Visibility = Visibility.Collapsed;
-        BadgeBorder.Visibility = Visibility.Visible;
-
-        uint dpi = GetDpiForWindow(WindowHandle);
-        if (dpi == 0) dpi = 96;
-        double scale = dpi / 96.0;
-
-        int badgePx = (int)Math.Round(BadgeSizeDip * scale);
-        _appWindow?.Resize(new SizeInt32(badgePx, badgePx));
-
-        try
-        {
-            _nonClientPointerSource?.SetRegionRects(NonClientRegionKind.Caption, Array.Empty<RectInt32>());
-        }
-        catch
-        {
-        }
-
+        _isWindowHidden = true;
+        ShowWindow(WindowHandle, SW_HIDE);
         Minimized?.Invoke(this, EventArgs.Empty);
     }
 
     public void Restore()
     {
-        if (!_isBadgeMode || _isClosed || WindowHandle == IntPtr.Zero) return;
+        if (!_isWindowHidden || _isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        _isBadgeMode = false;
-
-        BadgeBorder.Visibility = Visibility.Collapsed;
-        PlayerCardBorder.Visibility = Visibility.Visible;
+        _isWindowHidden = false;
+        ShowWindow(WindowHandle, SW_SHOWNOACTIVATE);
 
         uint dpi = GetDpiForWindow(WindowHandle);
         if (dpi == 0) dpi = 96;
@@ -168,7 +144,7 @@ public sealed partial class MusicPlayerWindow : Window
 
     private void ApplyViewModeSizing()
     {
-        if (_isClosed || _isBadgeMode || WindowHandle == IntPtr.Zero || _appWindow is null) return;
+        if (_isClosed || _isWindowHidden || WindowHandle == IntPtr.Zero || _appWindow is null) return;
 
         uint dpi = GetDpiForWindow(WindowHandle);
         if (dpi == 0) dpi = 96;
@@ -183,7 +159,7 @@ public sealed partial class MusicPlayerWindow : Window
         UpdateNonClientRegions();
     }
 
-    private void OnMinimizeClicked(object sender, RoutedEventArgs e)
+    private void OnHideClicked(object sender, RoutedEventArgs e)
     {
         Minimize();
     }
@@ -200,7 +176,7 @@ public sealed partial class MusicPlayerWindow : Window
 
     private void UpdateNonClientRegions()
     {
-        if (_isClosed || _isBadgeMode || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle) || _nonClientPointerSource is null)
+        if (_isClosed || _isWindowHidden || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle) || _nonClientPointerSource is null)
         {
             return;
         }
@@ -300,7 +276,7 @@ public sealed partial class MusicPlayerWindow : Window
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if (args.DidPositionChange && _appWindow is not null && !_isBadgeMode)
+        if (args.DidPositionChange && _appWindow is not null && !_isWindowHidden)
         {
             _lastSessionPosition = _appWindow.Position;
         }
@@ -341,66 +317,14 @@ public sealed partial class MusicPlayerWindow : Window
         }
     }
 
-    private void OnBadgePointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        BadgeBorder.Opacity = 1.0;
-    }
-
-    private void OnBadgePointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        BadgeBorder.Opacity = 0.5;
-    }
-
-    private void OnBadgePointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is UIElement el)
-        {
-            el.CapturePointer(e.Pointer);
-            _badgePressPos = e.GetCurrentPoint(null).Position;
-            _badgeWasDragged = false;
-        }
-    }
-
-    private void OnBadgePointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is UIElement el && el.PointerCaptures?.Count > 0)
-        {
-            var currentPos = e.GetCurrentPoint(null).Position;
-            double dx = currentPos.X - _badgePressPos.X;
-            double dy = currentPos.Y - _badgePressPos.Y;
-            if ((dx * dx + dy * dy) > 16.0)
-            {
-                _badgeWasDragged = true;
-                el.ReleasePointerCapture(e.Pointer);
-
-                ReleaseCapture();
-                SendMessage(WindowHandle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
-            }
-        }
-    }
-
-    private void OnBadgePointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is UIElement el)
-        {
-            el.ReleasePointerCapture(e.Pointer);
-            if (!_badgeWasDragged)
-            {
-                Restore();
-            }
-        }
-    }
-
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
+        _isWindowHidden = false;
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         if (_appWindow is not null)
         {
-            if (!_isBadgeMode)
-            {
-                _lastSessionPosition = _appWindow.Position;
-            }
+            _lastSessionPosition = _appWindow.Position;
             _appWindow.Changed -= OnAppWindowChanged;
         }
 
@@ -428,8 +352,8 @@ public sealed partial class MusicPlayerWindow : Window
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
-            double targetWidth = _isBadgeMode ? BadgeSizeDip : FixedPlayerWidthDip;
-            double targetHeight = _isBadgeMode ? BadgeSizeDip : (ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip);
+            double targetWidth = FixedPlayerWidthDip;
+            double targetHeight = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
 
             int pxW = (int)Math.Round(targetWidth * scale);
             int pxH = (int)Math.Round(targetHeight * scale);
@@ -507,6 +431,11 @@ public sealed partial class MusicPlayerWindow : Window
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_SHOWWINDOW = 0x0040;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int SW_HIDE = 0;
+    private const int SW_SHOWNOACTIVATE = 4;
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT

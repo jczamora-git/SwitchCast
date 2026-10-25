@@ -7,6 +7,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — SwitchDeck Group Toggle & Control Refinement] - 2026-10-25
+
+### Fixed (fix / presenter / dock / layout / popups)
+- **Stuck Group Toggle Stability (`Views/PresenterDockWindow.xaml.cs`)**:
+  - Hooked `DockCardBorder.LayoutUpdated` with `_nonClientRegionsPending` flag to ensure control measurements and arrangements finalize before registering interactive rectangles with Win32 `InputNonClientPointerSource`.
+  - Filtered out zero-dimension elements (`fe.ActualWidth > 0 && fe.ActualHeight > 0`), eliminating window drag (`HTCAPTION`) interception over expanded buttons.
+- **Modal Dialog Hosting Resolution (`Views/PresenterDockWindow.xaml.cs`)**:
+  - Replaced clipped `ContentDialog` inside 38-DIP window with standalone topmost `PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle)`.
+- **Music Floating Badge Removal (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`)**:
+  - Removed circular floating music badge (`BadgeBorder`), implementing clean native `ShowWindow(SW_HIDE)` / `SW_SHOWNOACTIVATE` window hiding and restoring while maintaining audio playback and playlist state.
+
+### Changed (refactor / presenter / dock / ui / controls)
+- **Text-Based Collapsed Group Headers (`Views/PresenterDockWindow.xaml`, `ViewModels/PresenterDockViewModel.cs`)**:
+  - Presentation group displays `Presentation  ChevronDown` (collapsed) / `Presentation  ChevronUp | Pause | Blackout | Cursor | Fullscreen` (expanded).
+  - Tools group displays `Tools  ChevronDown` (collapsed) / `Tools  ChevronUp | Drawing | Music` (expanded).
+  - Clicking header button toggles only group expansion, never executing tools.
+- **Direct Main-Dock Source Mode Selector (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
+  - Added compact `ExpandedModeButton` directly adjacent to source navigation controls displaying current mode (`A+L`, `A`, or `L`) with chevron.
+  - Clicking opens external dropdown menu anchored downward without clipping.
+- **Pointer Icon for Presentation Cursor (`ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockWindow.xaml`)**:
+  - Replaced ambiguous eye icons with standard mouse pointer arrow cursor icon `\uE8B0` with high-contrast active styling.
+- **Fullscreen in Presentation Controls (`Views/PresenterDockWindow.xaml`, `Views/PresenterDockMenuWindow.xaml`)**:
+  - Moved Fullscreen toggle into the expandable Presentation group; removed redundant Fullscreen entries from More menu.
+- **Simplified More Menu (`Views/PresenterDockMenuWindow.xaml`, `PresenterDockMenuWindow.xaml.cs`)**:
+  - Removed Source Mode selection, Fullscreen, Cursor, and Minimize/Restore All options; compacted base height to 105 DIPs.
+- **Music Button Pure Visibility Styling (`Views/PresenterDockWindow.xaml.cs`)**:
+  - Music button styling now represents window visibility only (highlighted when open, neutral when hidden/closed).
+
+### Added (test / presenter / tests)
+- **Automated Tests (`SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs`)**:
+  - Added 5 unit tests verifying 20x rapid repeated group expansion/collapse, text headers and chevrons, source mode badge, fullscreen state, and music hidden state (538 total passing).
+
 ## [Unreleased — SwitchDeck UI & Interaction Refinement] - 2026-10-25
 
 ### Added (feat / presenter / dock / ui / layout)

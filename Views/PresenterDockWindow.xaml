@@ -11,7 +11,7 @@
     <!-- Floating Minimal Dock Surface with rounded border -->
     <Grid Background="Transparent">
         <Grid.Resources>
-            <!-- Minimal Chromeless Button Style for Presenter Dock -->
+            <!-- Minimal Chromeless Button Style for Presenter Dock Actions -->
             <Style x:Key="DockIconButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderBrush" Value="Transparent" />
@@ -24,17 +24,15 @@
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
 
-            <!-- Small Chevron Button Style for Group Expand/Collapse -->
-            <Style x:Key="DockSmallIconButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderBrush" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Padding" Value="2" />
-                <Setter Property="MinWidth" Value="18" />
+            <!-- Group Header Button Style (Text + Chevron, clearly distinguishable from executable tools) -->
+            <Style x:Key="DockGroupHeaderButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="6,2" />
                 <Setter Property="MinHeight" Value="24" />
-                <Setter Property="HorizontalAlignment" Value="Center" />
-                <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
 
             <!-- Close (X) button with subtle red hover -->
@@ -71,7 +69,7 @@
                 <Grid.ColumnDefinitions>
                     <!-- Status Badge Pill (Col 0) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Group A: Source Navigation (Prev, Dropdown, Next) (Col 1) -->
+                    <!-- Group A: Source Navigation & Mode (Col 1) -->
                     <ColumnDefinition Width="Auto" />
                     <!-- Subtle Divider (Col 2) -->
                     <ColumnDefinition Width="Auto" />
@@ -108,8 +106,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Group A: Source Navigation & Active Source Dropdown -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <!-- Group A: Source Navigation, Active Source & Direct Source Mode -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                     <!-- Previous Source -->
                     <Button Command="{x:Bind ViewModel.PreviousSourceCommand}"
                             IsEnabled="{x:Bind ViewModel.CanSwitchSources, Mode=OneWay}"
@@ -122,7 +120,7 @@
                     <Button x:Name="ExpandedSourceButton"
                             Click="OnSourceSelectorClicked"
                             Style="{StaticResource DockBadgeButtonStyle}"
-                            MaxWidth="210"
+                            MaxWidth="190"
                             ToolTipService.ToolTip="{x:Bind ViewModel.SourceFullTooltip, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <FontIcon Glyph="{x:Bind ViewModel.ActiveSourceGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
@@ -133,9 +131,9 @@
                                        TextTrimming="CharacterEllipsis"
                                        TextWrapping="NoWrap"
                                        MaxLines="1"
-                                       MaxWidth="155"
+                                       MaxWidth="135"
                                        VerticalAlignment="Center" />
-                            <FontIcon Glyph="&#xE70D;" FontSize="9" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="2,0,0,0" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="8" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="1,0,0,0" />
                         </StackPanel>
                     </Button>
 
@@ -146,18 +144,48 @@
                             ToolTipService.ToolTip="Next Source (Ctrl+Shift+Right)">
                         <FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     </Button>
+
+                    <!-- Direct Source Mode Selector Button (A+L / A / L) -->
+                    <Button x:Name="ExpandedModeButton"
+                            Click="OnModeSelectorClicked"
+                            Style="{StaticResource DockBadgeButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.SwitchModeTooltip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind ViewModel.SwitchModeBadge, Mode=OneWay}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="8" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- Subtle Divider -->
                 <Rectangle Grid.Column="2" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
-                <!-- Group B: Presentation Controls (Collapsible) -->
+                <!-- Group B: Presentation Controls (Collapsible, Text-Based) -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <!-- Group Expand/Collapse Chevron Button -->
+                    <!-- Text-Based Group Header Button (Click only expands/collapses group) -->
                     <Button Command="{x:Bind ViewModel.TogglePresentationGroupCommand}"
-                            Style="{StaticResource DockSmallIconButtonStyle}"
+                            Style="{StaticResource DockGroupHeaderButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.PresentationGroupHeaderTooltip, Mode=OneWay}">
-                        <FontIcon Glyph="{x:Bind ViewModel.PresentationGroupChevronGlyph, Mode=OneWay}" FontSize="9" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="Presentation"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Glyph="{x:Bind ViewModel.PresentationGroupChevronGlyph, Mode=OneWay}"
+                                      FontSize="8"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                      VerticalAlignment="Center" />
+                            <Ellipse Width="5" Height="5"
+                                     Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                     VerticalAlignment="Center"
+                                     Margin="1,0,0,0"
+                                     Visibility="{x:Bind ViewModel.PresentationGroupIndicatorVisibility, Mode=OneWay}" />
+                        </StackPanel>
                     </Button>
 
                     <!-- Expanded Controls Container -->
@@ -181,12 +209,12 @@
                             <FontIcon x:Name="BlackoutIcon" Glyph="{x:Bind ViewModel.BlackoutButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         </Button>
 
-                        <!-- Presentation Cursor Toggle -->
+                        <!-- Presentation Cursor Toggle (Pointer Icon &#xE8B0;) -->
                         <Button x:Name="CursorButton"
                                 Command="{x:Bind ViewModel.TogglePresentationCursorCommand}"
                                 Style="{StaticResource DockIconButtonStyle}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.PresentationCursorTooltip, Mode=OneWay}">
-                            <FontIcon x:Name="CursorIcon" Glyph="{x:Bind ViewModel.PresentationCursorGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            <FontIcon x:Name="CursorIcon" Glyph="&#xE8B0;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         </Button>
 
                         <!-- Fullscreen Toggle -->
@@ -198,34 +226,33 @@
                             <FontIcon x:Name="FullscreenIcon" Glyph="{x:Bind ViewModel.FullscreenButtonGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                         </Button>
                     </StackPanel>
-
-                    <!-- Collapsed Compact Launcher with active-state indicator dot -->
-                    <Button x:Name="CompactPresentationButton"
-                            Command="{x:Bind ViewModel.TogglePresentationGroupCommand}"
-                            Visibility="{x:Bind ViewModel.PresentationCollapsedVisibility, Mode=OneWay}"
-                            Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Presentation Controls (Collapsed - Click to expand)">
-                        <Grid Width="16" Height="16">
-                            <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Ellipse Width="5" Height="5"
-                                     Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                     HorizontalAlignment="Right" VerticalAlignment="Top"
-                                     Margin="0,-1,-1,0"
-                                     Visibility="{x:Bind ViewModel.PresentationGroupIndicatorVisibility, Mode=OneWay}" />
-                        </Grid>
-                    </Button>
                 </StackPanel>
 
                 <!-- Subtle Divider -->
                 <Rectangle Grid.Column="4" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
-                <!-- Group C: Tools (Collapsible) -->
+                <!-- Group C: Tools (Collapsible, Text-Based) -->
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <!-- Group Expand/Collapse Chevron Button -->
+                    <!-- Text-Based Group Header Button (Click only expands/collapses group) -->
                     <Button Command="{x:Bind ViewModel.ToggleToolsGroupCommand}"
-                            Style="{StaticResource DockSmallIconButtonStyle}"
+                            Style="{StaticResource DockGroupHeaderButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.ToolsGroupHeaderTooltip, Mode=OneWay}">
-                        <FontIcon Glyph="{x:Bind ViewModel.ToolsGroupChevronGlyph, Mode=OneWay}" FontSize="9" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="Tools"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Glyph="{x:Bind ViewModel.ToolsGroupChevronGlyph, Mode=OneWay}"
+                                      FontSize="8"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                      VerticalAlignment="Center" />
+                            <Ellipse Width="5" Height="5"
+                                     Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                     VerticalAlignment="Center"
+                                     Margin="1,0,0,0"
+                                     Visibility="{x:Bind ViewModel.ToolsGroupIndicatorVisibility, Mode=OneWay}" />
+                        </StackPanel>
                     </Button>
 
                     <!-- Expanded Controls Container -->
@@ -250,22 +277,6 @@
                                       Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                         </Button>
                     </StackPanel>
-
-                    <!-- Collapsed Compact Launcher with active-state indicator dot -->
-                    <Button x:Name="CompactToolsButton"
-                            Command="{x:Bind ViewModel.ToggleToolsGroupCommand}"
-                            Visibility="{x:Bind ViewModel.ToolsCollapsedVisibility, Mode=OneWay}"
-                            Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="Presenter Tools (Collapsed - Click to expand)">
-                        <Grid Width="16" Height="16">
-                            <FontIcon Glyph="&#xED63;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Ellipse Width="5" Height="5"
-                                     Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                     HorizontalAlignment="Right" VerticalAlignment="Top"
-                                     Margin="0,-1,-1,0"
-                                     Visibility="{x:Bind ViewModel.ToolsGroupIndicatorVisibility, Mode=OneWay}" />
-                        </Grid>
-                    </Button>
                 </StackPanel>
 
                 <!-- Subtle Divider (visible when contextual controls active) -->
@@ -337,7 +348,7 @@
                     <Button x:Name="ExpandedMoreButton"
                             Click="OnMoreOptionsClicked"
                             Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="More Options (Source mode, Presentation, PowerPoint, Video, Display)">
+                            ToolTipService.ToolTip="More Options (Presentation Output, Control Dashboard, PowerPoint, Video)">
                         <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     </Button>
 
