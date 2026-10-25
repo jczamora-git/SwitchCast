@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — SwitchDeck UI & Interaction Refinement] - 2026-10-25
+
+### Added (feat / presenter / dock / ui / layout)
+- **Wider SwitchDeck Layout & Adaptive Work-Area Clamping (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
+  - Increased default dock width to 860 DIPs (within the 820–950 DIP target range) with compact 38 DIP height, keeping the presenter companion clean and horizontal.
+  - Implemented dynamic work-area width clamping (`Math.Max(400, (info.rcWork.Right - info.rcWork.Left) - 24)`) in both `ApplyWindowSizingAndPosition()` and `WM_GETMINMAXINFO` to guarantee the dock never overflows small laptop screens or low-resolution monitors.
+  - Default positioning remains horizontally centered at the top of the presenter monitor work area, while preserving user-initiated dragging and repositioning.
+- **Collapsible Control Groups A through E (`Views/PresenterDockWindow.xaml`, `ViewModels/PresenterDockViewModel.cs`)**:
+  - **Group A (Source Control — Always Visible)**: Live status badge pill, Previous Source button, active source selector button with widened title display (up to 155 DIPs readable text with ellipsis) and chevron, Next Source button.
+  - **Group B (Presentation Controls — Collapsible)**: Dedicated expand/collapse chevron control (`TogglePresentationGroupCommand`); expanded view provides instant one-click toggles for Pause/Resume, Blackout/Restore, Presentation Cursor toggle, and Fullscreen toggle; collapsed view renders a compact launcher icon with an active indicator dot when Pause or Blackout is engaged.
+  - **Group C (Tools — Collapsible)**: Dedicated expand/collapse chevron control (`ToggleToolsGroupCommand`); expanded view exposes Drawing Tools and Music Player toggle buttons; collapsed view shows a compact launcher with an active indicator dot when Drawing Toolbar or Music Player is visible or audio is playing.
+  - **Group D (Contextual Controls)**: Dynamic row section visible only when PowerPoint (`PowerPointRowVisibility`) or Video (`VideoPlaybackRowVisibility`) is active. PowerPoint offers Prev/Progress/Next slide controls; Video offers -10s/Play-Pause/+10s/Time/Mute controls.
+  - **Group E (Window Controls)**: Distinct More Options (`...`), Hide SwitchDeck (`-`), and Stop & Close (`X`) with confirmation dialog.
+- **Genuine Show/Hide Toggles (`Services/Presenter/AnnotationToolbarService.cs`, `Services/Presenter/MusicPlayerWindowService.cs`, `ViewModels/PresenterDockViewModel.cs`)**:
+  - *Drawing Tools*: Button now functions as a true visibility toggle (Closed -> Show -> Minimize -> Restore). Minimizing the toolbar preserves all drawing strokes and session annotations without stopping presentation or unloading the drawing engine.
+  - *Music Player*: Button functions as a true visibility toggle (Closed -> Show -> Minimize to 44x44 badge -> Restore). Audio playback, playlists, volume, and mute state remain completely uninterrupted when toggling window visibility.
+- **High-Contrast Toggle Visuals (`Views/PresenterDockWindow.xaml.cs`)**:
+  - All 6 toggle buttons (Blackout, Pause, Presentation Cursor, Fullscreen, Drawing Tools, Music Player) receive high-contrast solid Accent fill (`AccentFillColorDefaultBrush`) and pure white icons when active/ON.
+  - Inactive/OFF state displays transparent background with full-contrast icons.
+  - Audio playing state is explicitly separated from window visibility in both visual styling and tooltip text.
+- **Improved Hidden SwitchDeck Handle (`Views/PresenterDockTriggerWindow.cs`, `PresenterDockWindow.xaml.cs`)**:
+  - Enlarged trigger window dimensions from 50x5 DIPs to 120x20 DIPs centered at the top edge of the presenter monitor work area.
+  - Rendered with rounded corners and a centered downward chevron `∨` glyph via Win32 GDI with 85% layered window opacity.
+  - Hovering the handle immediately reveals the dock and keeps it visible until manually hidden again (`-`).
+  - Removed awkward gray line/handle from underneath the visible dock.
+- **Automated Tests (`SwitchCast.Tests/ViewModels/PresenterDockViewModelTests.cs`)**:
+  - Added 4 unit tests verifying group expand/collapse, active indicator dots, toggle command invocations, and window state synchronization (533 tests passing total).
+
 ## [Unreleased — Presenter Workspace UX v3 (Bug Fixes, Minimal UI, Desktop Annotation Overlay)] - 2026-10-24
 
 ### Added (feat / presenter / annotations / overlay / win32 / hotkeys)

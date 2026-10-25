@@ -71,7 +71,7 @@ public sealed class PresenterDockTriggerWindow : IDisposable
             WindowClassName,
             "SwitchCastDockTrigger",
             WS_POPUP,
-            0, 0, 50, 5,
+            0, 0, 120, 20,
             IntPtr.Zero,
             IntPtr.Zero,
             hInstance,
@@ -79,8 +79,8 @@ public sealed class PresenterDockTriggerWindow : IDisposable
 
         if (_hwnd != IntPtr.Zero)
         {
-            // Set 75% opacity (190 / 255) for subtle pill appearance
-            SetLayeredWindowAttributes(_hwnd, 0, 190, LWA_ALPHA);
+            // Set 85% opacity (220 / 255) for crisp semi-translucent appearance
+            SetLayeredWindowAttributes(_hwnd, 0, 220, LWA_ALPHA);
         }
     }
 
@@ -117,21 +117,37 @@ public sealed class PresenterDockTriggerWindow : IDisposable
                     RECT rect;
                     GetClientRect(hWnd, out rect);
 
-                    // Create subtle dark/gray brush for the indicator pill
-                    var hBrush = CreateSolidBrush(0x00808080); // COLORREF 0x00BBGGRR (RGB 128,128,128)
+                    // Create dark rounded pill brush and subtle border pen
+                    var hBrush = CreateSolidBrush(0x002B2B2B); // Dark slate background
+                    var hPen = CreatePen(0, 1, 0x004A4A4A);    // Subtle gray stroke
                     var hOldBrush = SelectObject(hdc, hBrush);
-                    var hOldPen = SelectObject(hdc, GetStockObject(8)); // NULL_PEN
+                    var hOldPen = SelectObject(hdc, hPen);
 
-                    // Draw rounded pill centered in the trigger window
-                    int pillWidth = Math.Min(36, rect.Right - rect.Left);
-                    int pillHeight = Math.Max(2, rect.Bottom - rect.Top - 1);
-                    int pillLeft = (rect.Right - rect.Left - pillWidth) / 2;
+                    int w = rect.Right - rect.Left;
+                    int h = rect.Bottom - rect.Top;
+                    int pillWidth = Math.Max(40, w - 4);
+                    int pillHeight = Math.Max(12, h - 2);
+                    int pillLeft = (w - pillWidth) / 2;
                     int pillTop = 0;
 
-                    RoundRect(hdc, pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight, 3, 3);
+                    // Draw tab with rounded bottom corners
+                    RoundRect(hdc, pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight, 8, 8);
+
+                    // Draw centered downward chevron
+                    var hChevronPen = CreatePen(0, 2, 0x00D0D0D0);
+                    SelectObject(hdc, hChevronPen);
+
+                    int centerX = pillLeft + pillWidth / 2;
+                    int centerY = pillTop + pillHeight / 2;
+
+                    MoveToEx(hdc, centerX - 6, centerY - 2, IntPtr.Zero);
+                    LineTo(hdc, centerX, centerY + 3);
+                    LineTo(hdc, centerX + 6, centerY - 2);
 
                     SelectObject(hdc, hOldPen);
                     SelectObject(hdc, hOldBrush);
+                    DeleteObject(hChevronPen);
+                    DeleteObject(hPen);
                     DeleteObject(hBrush);
 
                     EndPaint(hWnd, ref ps);
@@ -250,6 +266,15 @@ public sealed class PresenterDockTriggerWindow : IDisposable
 
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateSolidBrush(uint crColor);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreatePen(int fnPenStyle, int nWidth, uint crColor);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool MoveToEx(IntPtr hdc, int X, int Y, IntPtr lpPoint);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool LineTo(IntPtr hdc, int nXEnd, int nYEnd);
 
     [DllImport("gdi32.dll")]
     private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);

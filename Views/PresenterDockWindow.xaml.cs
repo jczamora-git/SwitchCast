@@ -23,7 +23,7 @@ namespace SwitchCast.Views;
 /// </summary>
 public sealed partial class PresenterDockWindow : Window
 {
-    private const double DockWidthDip = 480.0;
+    private const double DockWidthDip = 860.0;
     private const double DockHeightDip = 38.0;
 
     private static readonly IntPtr HWND_TOPMOST = new(-1);
@@ -169,8 +169,8 @@ public sealed partial class PresenterDockWindow : Window
 
         if (GetMonitorInfo(hMonitor, ref info))
         {
-            int triggerW = (int)Math.Round(50.0 * scale);
-            int triggerH = (int)Math.Round(5.0 * scale);
+            int triggerW = (int)Math.Round(120.0 * scale);
+            int triggerH = (int)Math.Round(20.0 * scale);
             int triggerX = info.rcWork.Left + ((info.rcWork.Right - info.rcWork.Left) - triggerW) / 2;
             int triggerY = info.rcWork.Top;
 
@@ -362,6 +362,17 @@ public sealed partial class PresenterDockWindow : Window
             int pixelWidth = (int)Math.Round(DockWidthDip * scale);
             int pixelHeight = (int)Math.Round(DockHeightDip * scale);
 
+            var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref info))
+            {
+                int maxAllowedWidth = Math.Max(400, (info.rcWork.Right - info.rcWork.Left) - 24);
+                if (pixelWidth > maxAllowedWidth)
+                {
+                    pixelWidth = maxAllowedWidth;
+                }
+            }
+
             _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
             if (initialCenter || !_hasUserPreferredPosition)
@@ -370,8 +381,6 @@ public sealed partial class PresenterDockWindow : Window
             }
             else
             {
-                var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
-                var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
                 if (GetMonitorInfo(hMonitor, ref info) && IsPositionInsideWorkArea(_userPreferredX, _userPreferredY, pixelWidth, pixelHeight, info.rcWork))
                 {
                     _appWindow.Move(new PointInt32(_userPreferredX, _userPreferredY));
@@ -491,11 +500,24 @@ public sealed partial class PresenterDockWindow : Window
 
         if (e.PropertyName == nameof(ViewModel.IsBlackout) ||
             e.PropertyName == nameof(ViewModel.IsPaused) ||
+            e.PropertyName == nameof(ViewModel.ShowPresentationCursor) ||
+            e.PropertyName == nameof(ViewModel.IsFullscreen) ||
+            e.PropertyName == nameof(ViewModel.IsDrawingToolbarVisible) ||
             e.PropertyName == nameof(ViewModel.IsDrawingArmed) ||
+            e.PropertyName == nameof(ViewModel.IsMusicPlayerVisible) ||
             e.PropertyName == nameof(ViewModel.IsBackgroundMusicPlaying) ||
             e.PropertyName == nameof(ViewModel.IsBackgroundMusicMuted))
         {
             DispatcherQueue.TryEnqueue(UpdateActiveButtonStates);
+        }
+
+        if (e.PropertyName == nameof(ViewModel.IsPresentationGroupExpanded) ||
+            e.PropertyName == nameof(ViewModel.IsToolsGroupExpanded) ||
+            e.PropertyName == nameof(ViewModel.ContextualGroupVisibility) ||
+            e.PropertyName == nameof(ViewModel.PowerPointRowVisibility) ||
+            e.PropertyName == nameof(ViewModel.VideoPlaybackRowVisibility))
+        {
+            DispatcherQueue.TryEnqueue(UpdateNonClientRegions);
         }
     }
 
@@ -536,8 +558,32 @@ public sealed partial class PresenterDockWindow : Window
                 PauseIcon.Foreground = primaryTextBrush;
             }
 
-            // 3. Drawing Armed
-            if (ViewModel.IsDrawingArmed)
+            // 3. Presentation Cursor
+            if (ViewModel.ShowPresentationCursor)
+            {
+                CursorButton.Background = accentBrush;
+                CursorIcon.Foreground = whiteBrush;
+            }
+            else
+            {
+                CursorButton.Background = transparentBrush;
+                CursorIcon.Foreground = primaryTextBrush;
+            }
+
+            // 4. Fullscreen
+            if (ViewModel.IsFullscreen)
+            {
+                FullscreenButton.Background = accentBrush;
+                FullscreenIcon.Foreground = whiteBrush;
+            }
+            else
+            {
+                FullscreenButton.Background = transparentBrush;
+                FullscreenIcon.Foreground = primaryTextBrush;
+            }
+
+            // 5. Drawing Toolbar Visibility
+            if (ViewModel.IsDrawingToolbarVisible)
             {
                 DrawingButton.Background = accentBrush;
                 DrawingIcon.Foreground = whiteBrush;
@@ -545,22 +591,19 @@ public sealed partial class PresenterDockWindow : Window
             else
             {
                 DrawingButton.Background = transparentBrush;
-                DrawingIcon.Foreground = accentBrush;
+                DrawingIcon.Foreground = ViewModel.IsDrawingArmed ? accentBrush : primaryTextBrush;
             }
 
-            // 4. Music Player & Audio status differentiation
-            if (ViewModel.IsBackgroundMusicPlaying)
+            // 6. Music Player Visibility & Audio status
+            if (ViewModel.IsMusicPlayerVisible)
             {
-                if (ViewModel.IsBackgroundMusicMuted)
-                {
-                    ExpandedMusicButton.Background = subtleBrush;
-                    ExpandedMusicIcon.Foreground = secondaryTextBrush;
-                }
-                else
-                {
-                    ExpandedMusicButton.Background = subtleBrush;
-                    ExpandedMusicIcon.Foreground = accentBrush;
-                }
+                ExpandedMusicButton.Background = accentBrush;
+                ExpandedMusicIcon.Foreground = whiteBrush;
+            }
+            else if (ViewModel.IsBackgroundMusicPlaying)
+            {
+                ExpandedMusicButton.Background = subtleBrush;
+                ExpandedMusicIcon.Foreground = ViewModel.IsBackgroundMusicMuted ? secondaryTextBrush : accentBrush;
             }
             else
             {
@@ -674,6 +717,17 @@ public sealed partial class PresenterDockWindow : Window
 
             int pxW = (int)Math.Round(DockWidthDip * scale);
             int pxH = (int)Math.Round(DockHeightDip * scale);
+
+            var hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMonitor, ref info))
+            {
+                int maxAllowedWidth = Math.Max(400, (info.rcWork.Right - info.rcWork.Left) - 24);
+                if (pxW > maxAllowedWidth)
+                {
+                    pxW = maxAllowedWidth;
+                }
+            }
 
             var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
             mmi.ptMinTrackSize.x = pxW;

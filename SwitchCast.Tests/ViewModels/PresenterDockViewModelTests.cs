@@ -1,9 +1,11 @@
 using Moq;
 using SwitchCast.Models;
 using SwitchCast.Models.Music;
+using SwitchCast.Models.Presenter;
 using SwitchCast.Services;
 using SwitchCast.Services.Media;
 using SwitchCast.Services.Music;
+using SwitchCast.Services.Presenter;
 using SwitchCast.ViewModels;
 using Xunit;
 
@@ -714,5 +716,119 @@ public class PresenterDockViewModelTests
 
         mockMusicService.Verify(m => m.PlayTrackAsync(testTrack2), Times.Once);
     }
+
+    [Fact]
+    public void TogglePresentationGroup_ExpandsAndCollapses_AndUpdatesIndicator()
+    {
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object);
+
+        // Default: expanded
+        Assert.True(vm.IsPresentationGroupExpanded);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PresentationExpandedVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationCollapsedVisibility);
+        Assert.Equal("\uE70E", vm.PresentationGroupChevronGlyph);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationGroupIndicatorVisibility);
+
+        // Toggle to collapsed
+        vm.TogglePresentationGroupCommand.Execute(null);
+
+        Assert.False(vm.IsPresentationGroupExpanded);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationExpandedVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PresentationCollapsedVisibility);
+        Assert.Equal("\uE70D", vm.PresentationGroupChevronGlyph);
+
+        // If paused or blackout while collapsed, indicator dot becomes visible
+        _mockCoordinator.SetupGet(c => c.IsPaused).Returns(true);
+        vm.NotifyPresentationGroupProperties();
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PresentationGroupIndicatorVisibility);
+
+        // Expanding again hides indicator dot
+        vm.TogglePresentationGroupCommand.Execute(null);
+        Assert.True(vm.IsPresentationGroupExpanded);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationGroupIndicatorVisibility);
+    }
+
+    [Fact]
+    public void ToggleToolsGroup_ExpandsAndCollapses_AndUpdatesIndicator()
+    {
+        var mockWindowCoordinator = new Mock<IPresenterWindowCoordinator>();
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object,
+            coordinator: mockWindowCoordinator.Object);
+
+        // Default: expanded
+        Assert.True(vm.IsToolsGroupExpanded);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.ToolsExpandedVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.ToolsCollapsedVisibility);
+        Assert.Equal("\uE70E", vm.ToolsGroupChevronGlyph);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.ToolsGroupIndicatorVisibility);
+
+        // Toggle to collapsed
+        vm.ToggleToolsGroupCommand.Execute(null);
+        Assert.False(vm.IsToolsGroupExpanded);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.ToolsExpandedVisibility);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.ToolsCollapsedVisibility);
+        Assert.Equal("\uE70D", vm.ToolsGroupChevronGlyph);
+
+        // When drawing toolbar is visible and tools collapsed, indicator dot is visible
+        mockWindowCoordinator.Setup(c => c.GetWindowState(PresenterWindowKind.DrawingTools))
+            .Returns(PresenterWindowState.Visible);
+        vm.NotifyToolsGroupProperties();
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.ToolsGroupIndicatorVisibility);
+    }
+
+    [Fact]
+    public void DrawingAndMusicToggles_InvokeCoordinatorToggleWindow()
+    {
+        var mockWindowCoordinator = new Mock<IPresenterWindowCoordinator>();
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object,
+            coordinator: mockWindowCoordinator.Object);
+
+        vm.ToggleDrawingToolsCommand.Execute(null);
+        mockWindowCoordinator.Verify(c => c.ToggleWindow(PresenterWindowKind.DrawingTools), Times.Once);
+
+        vm.ToggleMusicPlayerCommand.Execute(null);
+        mockWindowCoordinator.Verify(c => c.ToggleWindow(PresenterWindowKind.MusicPlayer), Times.Once);
+    }
+
+    [Fact]
+    public void DrawingAndMusicVisibility_SyncsWithCoordinatorWindowState()
+    {
+        var mockWindowCoordinator = new Mock<IPresenterWindowCoordinator>();
+        mockWindowCoordinator.Setup(c => c.GetWindowState(PresenterWindowKind.DrawingTools))
+            .Returns(PresenterWindowState.Visible);
+        mockWindowCoordinator.Setup(c => c.GetWindowState(PresenterWindowKind.MusicPlayer))
+            .Returns(PresenterWindowState.Closed);
+
+        var vm = new PresenterDockViewModel(
+            _mockCoordinator.Object,
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockDockService.Object,
+            _mockSettingsService.Object,
+            coordinator: mockWindowCoordinator.Object);
+
+        Assert.True(vm.IsDrawingToolbarVisible);
+        Assert.False(vm.IsMusicPlayerVisible);
+        Assert.Contains("Hide Drawing Tools", vm.DrawingButtonTooltip);
+        Assert.Contains("Click to show player", vm.MusicButtonTooltip);
+    }
 }
+
 

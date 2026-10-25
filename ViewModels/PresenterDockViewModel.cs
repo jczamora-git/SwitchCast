@@ -258,10 +258,14 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
             if (kind == Models.Presenter.PresenterWindowKind.MusicPlayer)
             {
                 NotifyBackgroundMusicProperties();
+                OnPropertyChanged(nameof(IsMusicPlayerVisible));
+                NotifyToolsGroupProperties();
             }
             else if (kind == Models.Presenter.PresenterWindowKind.DrawingTools)
             {
                 NotifyAnnotationProperties();
+                OnPropertyChanged(nameof(IsDrawingToolbarVisible));
+                NotifyToolsGroupProperties();
             }
         });
     }
@@ -269,6 +273,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     public void NotifyAnnotationProperties()
     {
         OnPropertyChanged(nameof(IsDrawingArmed));
+        OnPropertyChanged(nameof(IsDrawingToolbarVisible));
         OnPropertyChanged(nameof(DrawingButtonTooltip));
         OnPropertyChanged(nameof(DrawingButtonGlyph));
     }
@@ -436,11 +441,15 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
     public bool IsDrawingArmed => _annotationService is not null && _annotationService.ActiveTool != Models.Annotations.AnnotationTool.Pointer;
 
+    public bool IsDrawingToolbarVisible => _coordinator?.GetWindowState(Models.Presenter.PresenterWindowKind.DrawingTools) == Models.Presenter.PresenterWindowState.Visible;
+
+    public bool IsMusicPlayerVisible => _coordinator?.GetWindowState(Models.Presenter.PresenterWindowKind.MusicPlayer) == Models.Presenter.PresenterWindowState.Visible;
+
     public string DrawingButtonGlyph => "\uED63";
 
-    public string DrawingButtonTooltip => IsDrawingArmed
-        ? $"Drawing ARMED: {_annotationService?.ActiveTool} (Click to open toolbar, Ctrl+Shift+A for desktop draw)"
-        : "Drawing Tools (Live Annotations)";
+    public string DrawingButtonTooltip => IsDrawingToolbarVisible
+        ? "Hide Drawing Tools (Toolbar is visible)"
+        : "Show Drawing Tools (Live Annotations)";
 
     // ==========================================
     // VIDEO PLAYBACK CONTROLS & TIMELINE
@@ -830,16 +839,22 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public void OpenDrawingTools()
+    public void ToggleDrawingTools()
     {
-        _coordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.DrawingTools);
+        _coordinator?.ToggleWindow(Models.Presenter.PresenterWindowKind.DrawingTools);
     }
 
     [RelayCommand]
-    public void OpenMusicPlayer()
+    public void OpenDrawingTools() => ToggleDrawingTools();
+
+    [RelayCommand]
+    public void ToggleMusicPlayer()
     {
-        _coordinator?.ShowWindow(Models.Presenter.PresenterWindowKind.MusicPlayer);
+        _coordinator?.ToggleWindow(Models.Presenter.PresenterWindowKind.MusicPlayer);
     }
+
+    [RelayCommand]
+    public void OpenMusicPlayer() => ToggleMusicPlayer();
 
     [RelayCommand]
     public void MinimizeAll()
@@ -956,6 +971,9 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyModeProperties();
         NotifyBackgroundMusicProperties();
         NotifyAnnotationProperties();
+        NotifyPresentationGroupProperties();
+        NotifyToolsGroupProperties();
+        OnPropertyChanged(nameof(ContextualGroupVisibility));
         OnPropertyChanged(nameof(ShowPresentationCursor));
         OnPropertyChanged(nameof(PresentationCursorGlyph));
         OnPropertyChanged(nameof(PresentationCursorTooltip));
@@ -1099,7 +1117,9 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
             string muteStatus = IsBackgroundMusicMuted ? " [MUTED]" : string.Empty;
 
-            return $"Music & Playlists ({windowDesc}) — {audioStatus}{muteStatus} (Click to toggle player)";
+            string action = windowState == Models.Presenter.PresenterWindowState.Visible ? "Click to hide player" : "Click to show player";
+
+            return $"Music & Playlists ({windowDesc}) — {audioStatus}{muteStatus} ({action})";
         }
     }
 
@@ -1242,6 +1262,82 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(MusicButtonGlyph));
         OnPropertyChanged(nameof(BackgroundMusicButtonOpacity));
     }
+
+    #endregion
+
+    #region Collapsible Groups State
+
+    private bool _isPresentationGroupExpanded = true;
+    public bool IsPresentationGroupExpanded
+    {
+        get => _isPresentationGroupExpanded;
+        set
+        {
+            if (SetProperty(ref _isPresentationGroupExpanded, value))
+            {
+                NotifyPresentationGroupProperties();
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void TogglePresentationGroup()
+    {
+        IsPresentationGroupExpanded = !IsPresentationGroupExpanded;
+    }
+
+    public Visibility PresentationExpandedVisibility => IsPresentationGroupExpanded ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PresentationCollapsedVisibility => IsPresentationGroupExpanded ? Visibility.Collapsed : Visibility.Visible;
+    public string PresentationGroupChevronGlyph => IsPresentationGroupExpanded ? "\uE70E" : "\uE70D";
+    public string PresentationGroupHeaderTooltip => IsPresentationGroupExpanded ? "Collapse Presentation Controls" : "Expand Presentation Controls";
+    public Visibility PresentationGroupIndicatorVisibility => (!IsPresentationGroupExpanded && (IsPaused || IsBlackout)) ? Visibility.Visible : Visibility.Collapsed;
+
+    public void NotifyPresentationGroupProperties()
+    {
+        OnPropertyChanged(nameof(IsPresentationGroupExpanded));
+        OnPropertyChanged(nameof(PresentationExpandedVisibility));
+        OnPropertyChanged(nameof(PresentationCollapsedVisibility));
+        OnPropertyChanged(nameof(PresentationGroupChevronGlyph));
+        OnPropertyChanged(nameof(PresentationGroupHeaderTooltip));
+        OnPropertyChanged(nameof(PresentationGroupIndicatorVisibility));
+    }
+
+    private bool _isToolsGroupExpanded = true;
+    public bool IsToolsGroupExpanded
+    {
+        get => _isToolsGroupExpanded;
+        set
+        {
+            if (SetProperty(ref _isToolsGroupExpanded, value))
+            {
+                NotifyToolsGroupProperties();
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleToolsGroup()
+    {
+        IsToolsGroupExpanded = !IsToolsGroupExpanded;
+    }
+
+    public Visibility ToolsExpandedVisibility => IsToolsGroupExpanded ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ToolsCollapsedVisibility => IsToolsGroupExpanded ? Visibility.Collapsed : Visibility.Visible;
+    public string ToolsGroupChevronGlyph => IsToolsGroupExpanded ? "\uE70E" : "\uE70D";
+    public string ToolsGroupHeaderTooltip => IsToolsGroupExpanded ? "Collapse Presenter Tools" : "Expand Presenter Tools";
+    public Visibility ToolsGroupIndicatorVisibility => (!IsToolsGroupExpanded && (IsDrawingToolbarVisible || IsMusicPlayerVisible || IsBackgroundMusicPlaying)) ? Visibility.Visible : Visibility.Collapsed;
+
+    public void NotifyToolsGroupProperties()
+    {
+        OnPropertyChanged(nameof(IsToolsGroupExpanded));
+        OnPropertyChanged(nameof(ToolsExpandedVisibility));
+        OnPropertyChanged(nameof(ToolsCollapsedVisibility));
+        OnPropertyChanged(nameof(ToolsGroupChevronGlyph));
+        OnPropertyChanged(nameof(ToolsGroupHeaderTooltip));
+        OnPropertyChanged(nameof(ToolsGroupIndicatorVisibility));
+    }
+
+    public Visibility ContextualGroupVisibility => (IsActiveSourcePowerPoint || IsActiveSourceVideo) ? Visibility.Visible : Visibility.Collapsed;
 
     #endregion
 }

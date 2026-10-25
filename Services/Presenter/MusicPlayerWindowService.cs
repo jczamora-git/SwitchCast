@@ -116,7 +116,7 @@ public sealed class MusicPlayerWindowService : IMusicPlayerWindowService
             }
             else
             {
-                CloseWindow();
+                MinimizeWindow();
             }
         }
         else

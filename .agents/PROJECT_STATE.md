@@ -8,13 +8,40 @@ This is the authoritative progress, state, and environmental tracking document f
 
 - **Project**: SwitchCast
 - **Current Version**: v1.5.1
-- **Overall Status**: **Built, Packaged & Verified v1.5.1 (Presenter Workspace UX v3 Second Pass: PowerPoint Slideshow Tracking, High-Contrast Unmistakable SwitchDeck States, Fixed 320 DIP Compact Music Player with View-Mode Auto-Sizing & Active Badges, Drawing Toolbar Work-Area Clamping with ScrollViewer, 529 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T01:00:00+08:00 (UTC+8)
+- **Overall Status**: **Built, Packaged & Verified v1.5.1 (SwitchDeck UI & Interaction Refinement: Wider 860 DIP Dock, Collapsible Control Groups A-E, Genuine Show/Hide Toggles for Drawing Tools & Music Player, High-Contrast Toggle Visuals, Improved 120x20 DIP Reveal Trigger Window with Chevron, 533 automated tests passing, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T14:45:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
 
+- [x] **SwitchCast SwitchDeck UI & Interaction Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Wider Dock & Adaptive Sizing**:
+    - Increased default dock width to 860 DIPs (within the 820–950 DIP target range) with compact 38 DIP height, keeping the presenter companion clean and horizontal.
+    - Clamped against `(info.rcWork.Right - info.rcWork.Left) - 24` in both `ApplyWindowSizingAndPosition()` and `WM_GETMINMAXINFO` to guarantee the dock never overflows small laptop screens or low-resolution monitors.
+    - Default positioning remains horizontally centered at the top of the presenter's active monitor work area, while strictly preserving user-initiated dragging and repositioning.
+  - **Collapsible Control Groups (Groups A through E)**:
+    - **Group A (Source Control — Always Visible)**: Live status badge pill, Previous Source button, active source selector button with widened title display (up to 155 DIPs readable text with ellipsis) and chevron, Next Source button.
+    - **Group B (Presentation Controls — Collapsible)**: Dedicated expand/collapse chevron control (`TogglePresentationGroupCommand`); expanded view provides instant one-click toggles for Pause/Resume, Blackout/Restore, Presentation Cursor toggle, and Fullscreen toggle; collapsed view renders a compact launcher icon with an active indicator dot when Pause or Blackout is engaged.
+    - **Group C (Tools — Collapsible)**: Dedicated expand/collapse chevron control (`ToggleToolsGroupCommand`); expanded view exposes Drawing Tools and Music Player toggle buttons; collapsed view shows a compact launcher with an active indicator dot when Drawing Toolbar or Music Player is visible or audio is playing.
+    - **Group D (Contextual Controls)**: Dynamic row section visible only when PowerPoint (`PowerPointRowVisibility`) or Video (`VideoPlaybackRowVisibility`) is active. PowerPoint offers Prev/Progress/Next slide controls; Video offers -10s/Play-Pause/+10s/Time/Mute controls.
+    - **Group E (Window Controls)**: Distinct More Options (`...`), Hide SwitchDeck (`-`), and Stop & Close (`X`) with confirmation dialog.
+  - **Genuine Show/Hide Toggles**:
+    - *Drawing Tools*: Button now functions as a true visibility toggle (Closed -> Show -> Minimize -> Restore). Minimizing the toolbar preserves all drawing strokes and session annotations without stopping presentation or unloading the drawing engine.
+    - *Music Player*: Button functions as a true visibility toggle (Closed -> Show -> Minimize to 44x44 badge -> Restore). Audio playback, playlists, volume, and mute state remain completely uninterrupted when toggling window visibility.
+  - **High-Contrast Toggle Visuals**:
+    - All 6 toggle buttons (Blackout, Pause, Presentation Cursor, Fullscreen, Drawing Tools, Music Player) receive high-contrast solid Accent fill (`AccentFillColorDefaultBrush`) and pure white icons when active/ON.
+    - Inactive/OFF state displays transparent background with full-contrast icons.
+    - Audio playing state is explicitly separated from window visibility in both visual styling and tooltip text.
+  - **Improved Hidden SwitchDeck Handle (`PresenterDockTriggerWindow`)**:
+    - Enlarged trigger window dimensions from 50x5 DIPs to 120x20 DIPs centered at the top edge of the presenter monitor work area.
+    - Rendered with rounded corners and a centered downward chevron `∨` glyph via Win32 GDI with 85% layered window opacity.
+    - Hovering the handle immediately reveals the dock and keeps it visible until manually hidden again (`-`).
+    - Removed awkward gray line/handle from underneath the visible dock.
+  - **Hit-Testing & Teardown Safety**:
+    - Dynamic non-client passthrough hit-test regions are immediately updated on group expand/collapse and contextual visibility changes via `UpdateNonClientRegions()`.
+    - Maintained safe HWND lifecycle, subclass unhooking, and trigger window disposal on presentation stop and application close.
+  - **Verification**: 533 automated unit tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
 - [x] **SwitchCast Presenter Workspace UX v3 (Branch `feature/modular-presenter-workspace`)**:
   - **Desktop Annotation Overlay — Surface A & PowerPoint Live Detection**:
     - Created native Win32 layered transparent window (`WS_POPUP`, `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) rendered via GDI+ (`PixelFormat32bppPARGB`, `SmoothingModeAntiAlias`) and updated with `UpdateLayeredWindow`.

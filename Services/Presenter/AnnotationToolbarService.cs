@@ -116,7 +116,7 @@ public sealed class AnnotationToolbarService : IAnnotationToolbarService
             }
             else
             {
-                CloseToolbar();
+                MinimizeToolbar();
             }
         }
         else
