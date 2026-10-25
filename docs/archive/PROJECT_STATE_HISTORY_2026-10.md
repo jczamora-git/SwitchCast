@@ -1,0 +1,793 @@
+﻿# SwitchCast Project State History Archive (October 2026)
+
+- **Source File**: .agents/PROJECT_STATE.md
+- **Source Commit Hash**: 73d78b8
+- **Archive Date**: 2026-10-26
+- **Note**: This archive preserves the historical per-task functionality logs moved from .agents/PROJECT_STATE.md to keep the live project state document concise and fast to load.
+
+---
+## 2. FUNCTIONALITY STATUS
+
+- [x] **SwitchCast Main Window Sizing, Dashboard Cleanup, Music & Playlists and Settings Layout Fix Pass (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **A. MainWindow Safe Minimum & Startup Sizing (1380 x 760 DIPs)**:
+    - Enforced safe minimum and default window dimensions of 1380 x 760 DIPs (`MinMainWindowWidthDip = 1380.0`, `MinMainWindowHeightDip = 760.0`).
+    - Added pure mathematical helpers in `WindowPositioningHelper`: `ScaleDipToPixels`, `ClampToWorkArea`, `CalculateClampedDimensions`, `CalculateEffectiveMinTrackSize`, `CalculateStartupSize`, and `CalculateStartupBounds`.
+    - Integrated native `WM_GETMINMAXINFO` handling in `MainWindow.xaml.cs` to set `ptMinTrackSize` dynamically scaled by DPI and clamped to monitor work area bounds so the user can never resize the window into an unreadable or clipped state.
+    - Added responsive display and DPI change handling (`WM_DPICHANGED`, `WM_DISPLAYCHANGE`) to reposition/resize the window within the active work area while preserving maximized state.
+    - Updated `ApplyStartupWindowPlacement` to center or clamp saved coordinates to visible monitor work areas.
+  - **B. Dashboard Presentation Header Cleanup**:
+    - Removed redundant "Restore Presenter Tools" button from `Views/DashboardPage.xaml`.
+    - Removed unused `RestorePresenterWorkspace()` command from `ViewModels/DashboardViewModel.cs` while preserving the coordinator's underlying `RestoreAll()` method for presenter workspace orchestration.
+  - **C. Music & Playlists Page Layout Rebuild**:
+    - Rebuilt playlist header strip with constrained title (`MaxWidth="450"` + `TextTrimming="CharacterEllipsis"` + tooltip) and ON AIR badge, preventing collision with action buttons.
+    - Rebuilt track row template with explicit column definitions (`32, 20, *, Auto, 56, 92`), tooltips for title/artist, fixed duration, and fixed action buttons.
+    - Rebuilt bottom now-playing strip into 3 clear zones (Zone 1: Track Info `260`, Zone 2: Transport `*`, Zone 3: Volume `220`) on top row, and full-width seek bar with time label on bottom row.
+    - Anchored "Add Playlist" button consistently at the bottom of the playlist pane.
+  - **D. Settings Page Responsive Layout & Text Wrapping**:
+    - Added adaptive resize handling (`OnContentPanelSizeChanged`, `UpdateAdaptiveLayouts`) in `SettingsPage.xaml.cs`.
+    - Diagnostics (Category 5): updated summary cards with wrapping/tooltips and adaptive 2-row grid (`DiagSummaryGrid`, `DiagSummaryCard3`); replaced horizontal StackPanel with non-clipping action button Grid; updated incident cards so badges do not push actions, and actions (View Report, Copy) sit in Column 1 without overlapping text.
+    - Hardware Capabilities Summary (Category 6): updated with responsive grid (`HardwareSummaryGrid`, `HardwareSummaryCard3`) and text wrapping.
+    - Live Performance Monitor: updated `PerfLeftCol` and `PerfRightCol` cards with `TextWrapping="Wrap"`, value trimming and tooltips, and dynamic single-column fallback below 840 DIPs.
+  - **Verification**: 575 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+
+- [x] **SwitchCast UI Pass: SwitchDeck Width & Music Window Size (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **A. SwitchDeck Width & Expanded Group Clipping Fix**:
+    - Increased standard dock width from 860 DIPs to 1080 DIPs (`StandardDockWidthDip`), accommodating Presentation, Tools, and Navigation groups all expanded simultaneously on standard desktops (100%, 125%, 150% DPI) without clipping the rightmost window controls (Hide and Close 'X').
+    - Implemented dynamic measurement fallback (`CalculateDesiredDockWidthDip()`) to safely expand if contextual controls or long content exceed 1080 DIPs, while keeping width steady at 1080 DIPs during normal toggles to prevent resize loops, repositioning, and jitter.
+    - Updated `WM_GETMINMAXINFO` to dynamically clamp using active calculated width (`_currentDockWidthDip * scale`) and work area bounds.
+    - Made `ExpandedSourceButton` responsive via an internal 3-column `Grid` with `TextTrimming="CharacterEllipsis"` on the source title so on constrained or narrow displays the title trims cleanly before window controls can be clipped.
+    - Updated `ShowTriggerAtTopEdge()` so the top-edge reveal trigger aligns horizontally with the center of the dock (`dockCenterX = _userPreferredX + _appWindow.Size.Width / 2`) whether default-centered or user-moved, clamped within the work area.
+  - **B. Music Player Single Fixed Size (360 x 420 DIPs)**:
+    - Standardized Music Player window to one consistent fixed size (`360 x 420` DIPs: `FixedMusicWindowWidthDip` = 360.0, `FixedMusicWindowHeightDip` = 420.0) for both Now Playing and Playlists & Tracks views.
+    - Completely removed `ApplyViewModeSizing()` window resize calls (`AppWindow.Resize`) on view transitions. Switching views causes zero visible window resizing and leaves user-resizable sizing disabled.
+    - Locked native `WM_GETMINMAXINFO` min/max track sizes strictly to `360 x 420` DIPs scaled to current DPI.
+    - Added responsive display change handling (`WM_DISPLAYCHANGE`) to safely reposition the fixed window within the monitor work area upon monitor disconnect or resolution change.
+    - Designed scrollable "CURRENT PLAYLIST QUEUE" (`ActivePlaylistTracks`) in `MainPlayerGrid` to utilize the 420 DIP height elegantly without dead space, while `PlaylistViewGrid` scrolls all default and custom playlists in the same fixed frame.
+    - Preserved shared `IBackgroundMusicService`, continuous playback, volume, shuffle, repeat, and progress without recreation or interruption.
+  - **Verification**: 559 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+
+- [x] **SwitchCast Live Application Annotation Fix (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Direct Desktop Application Window Annotation**:
+    - Resolved the root cause preventing drawing over source desktop applications (VS Code, Chrome, etc.): in Win32 layered windows (`WS_EX_LAYERED`) updated via `UpdateLayeredWindow`, Windows DWM bypasses hit-testing for pixels with alpha = 0, letting clicks pass through to the application below.
+    - In Draw mode (Pen, Pencil, Highlighter, Eraser), the desktop overlay surface background is cleared with `0x01000000` (alpha = 1), rendering 100% imperceptible/transparent to the eye while Windows DWM recognizes `alpha > 0` and delivers all mouse messages (`WM_NCHITTEST`, `WM_SETCURSOR`, `WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_LBUTTONUP`) to the overlay window.
+    - In Pointer mode, the background is cleared with `0` (alpha = 0) and `WS_EX_TRANSPARENT` is applied, guaranteeing 100% clean click-through, scroll, drag, and click to the underlying application.
+  - **Immediate Mode Redraw & Hotkey / Esc / Right-Click Return**:
+    - Updated `SetInputMode` to immediately call `Redraw()` on mode transitions so the layered window alpha changes synchronously between Draw (alpha = 1) and Pointer (alpha = 0).
+    - Registered Esc hotkey and right-click handler in `DesktopAnnotationOverlayWindow` to cleanly exit Draw mode.
+    - Added `WM_CAPTURECHANGED` handler to safely commit in-progress strokes if focus or capture is lost during drawing.
+  - **Cursor & GDI+ Lifecycle Robustness**:
+    - Shared cursors (`s_crosshairCursor`, `s_arrowCursor`) and ref-counted GDI+ tokens (`s_gdiplusToken`, `s_gdiplusRefCount`) to ensure leak-free multi-instance safety in automated tests and session recycling.
+  - **Authoritative Single-Source Synchronization & WDA_EXCLUDEFROMCAPTURE**:
+    - Connected desktop overlay strokes to authoritative `IAnnotationService` in normalized `(0..1, 0..1)` coordinate space.
+    - `UpdateOverlayTarget()` keeps `_annotationService.SetSourceContext(source, slideIndex)` aligned with live presentation changes.
+    - `DesktopAnnotationOverlayWindow` retains `WDA_EXCLUDEFROMCAPTURE` so Windows Graphics Capture excludes the desktop overlay, preventing double-rendering while `PresentationWindow` accurately renders matching strokes in Presentation Output.
+    - Minimizing, closing, or blacking out presentation automatically disarms Draw mode and hides the overlay.
+  - **Verification**: 549 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+  - **Navigation Group Replacing Redundant More Menu**:
+    - Replaced the More popup (`...`) with a dedicated collapsible third group on the SwitchDeck: `Navigation`.
+    - Final groups: `Presentation`, `Tools`, `Navigation`.
+    - Collapsed state: text-based header button `Navigation  ChevronDown` (`DockGroupHeaderButtonStyle`).
+    - Expanded state: `Navigation  ChevronUp` with direct action buttons: `Presentation Output` (`\uE714`) and `Control Dashboard` (`\uE80F`).
+    - Presentation Output opens/activates the existing output window without recreation or restart. Control Dashboard restores `MainWindow` without closing presenter windows or interrupting the presentation.
+    - Completely removed obsolete More button, `MoreMenuPanel`, and `PresenterDockMenuType.MoreOptions`.
+  - **Source Mode Selection Fix**:
+    - Root cause: `SetSwitchModeCommand.ExecuteAsync` awaited settings saving on a background task before notifying property changes, which failed to marshal to the UI thread, and the desktop annotation overlay intercepted clicks outside the main dock HWND.
+    - Resolved by implementing synchronous `SetSwitchMode(PresenterSwitchMode mode)` directly updating `_presentationStateService` and calling `NotifyModeProperties()` immediately on the UI thread before background persistence.
+    - Exposed `ActiveMenuWindowHandle` on `IPresenterDockService` and checked it in `DesktopAnnotationOverlayService.IsPointInPresenterWindow` so annotation overlay never intercepts clicks on SwitchDeck popup menus.
+  - **Music Player Playlist Button Hang/Crash Fix**:
+    - Root cause:
+      1. In `MusicPlayerWindow.xaml`, `DataContext="{x:Bind}"` on `<Button>` inside compiled `DataTemplate` triggered recursive `DataContextChanged` -> `SetDataRoot` -> `Bindings.Update()` infinite loops.
+      2. `TotalDuration`, `TrackCount`, and `SummaryText` in `MusicPlaylist.cs` lacked null guards when `Tracks` was null or during collection enumeration.
+      3. `WM_GETMINMAXINFO` did not call `DefSubclassProc` first, returning uninitialized memory for `MINMAXINFO`.
+      4. `HeaderDragArea.TransformToVisual(null)` crashed in `UpdateNonClientRegions` when `MainPlayerGrid` was collapsed.
+    - Resolved by switching template buttons to `Tag="{x:Bind}"`, making all `MusicPlaylist` properties completely null-safe, wrapping drag area in `PlaylistHeaderDragArea`, and adding `DefSubclassProc` to window subclassing.
+  - **Verification**: 545 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+
+- [x] **SwitchCast SwitchDeck Group Toggle & Control Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Stuck Group Toggle Root Cause & Fix**:
+    - Identified that `DispatcherQueue.TryEnqueue(UpdateNonClientRegions)` was executing before XAML layout (`Measure`/`Arrange`) completed, registering stale button bounds with Win32 `InputNonClientPointerSource` and causing Windows DWM to treat clicks on expanded buttons as `Caption` (window drag).
+    - Resolved by hooking `DockCardBorder.LayoutUpdated` with a `_nonClientRegionsPending` flag and filtering out elements with non-positive dimensions (`fe.ActualWidth > 0 && fe.ActualHeight > 0`). Clicking is now 100% reliable under rapid toggling with zero stuck states, zero distorted glyphs, and zero coordinate desynchronization.
+  - **Text-Based Collapsed Group Headers**:
+    - Replaced icon-only group launchers with clean text-based headers and chevrons:
+      - Presentation Group: `Presentation  ChevronDown` (collapsed) / `Presentation  ChevronUp | Pause | Blackout | Cursor | Fullscreen` (expanded).
+      - Tools Group: `Tools  ChevronDown` (collapsed) / `Tools  ChevronUp | Drawing | Music` (expanded).
+    - Headers feature distinct badge styling (`DockGroupHeaderButtonStyle`) so they cannot be confused with executable tools.
+    - Clicking the header toggles only group expansion; it never triggers Pause, Blackout, Cursor, Fullscreen, Drawing, or Music.
+  - **Direct Main-Dock Source Mode Selector**:
+    - Added compact mode selector button (`ExpandedModeButton`) directly adjacent to source navigation controls displaying current mode (`A+L`, `A`, or `L`) with dropdown chevron.
+    - Opens unclipped external popup menu anchored to the button; selecting a mode updates authoritative presentation state without triggering accidental source switches.
+  - **Pointer Icon for Presentation Cursor**:
+    - Replaced confusing eye/eye-off glyphs with recognizable standard mouse pointer arrow cursor icon (`\uE8B0`).
+    - Cursor ON displays highlighted active state and tooltip "Hide Presentation Cursor"; Cursor OFF displays neutral state and tooltip "Show Presentation Cursor".
+  - **Fullscreen in Presentation Group**:
+    - Moved Fullscreen toggle into the expandable Presentation group with state-aware icon (`\uE740` windowed / `\uE73F` fullscreen) bound to `IPresentationWindowService.DisplayMode`.
+  - **Simplified More Menu**:
+    - Removed redundant Source Mode selection, Fullscreen, Cursor, and Minimize/Restore All options from `PresenterDockMenuWindow`.
+    - Retained core secondary actions: Presentation Output Window, Control Dashboard, and contextual PowerPoint/Video transport controls.
+    - Compacted base popup height to 105 DIPs (+60 DIPs for PowerPoint, +120 DIPs for Video).
+  - **Music Player Hide/Restore without Floating Badge**:
+    - Removed floating circular music icon/badge mode (`BadgeBorder`) from `MusicPlayerWindow`.
+    - Minimized state now performs native window hiding via `ShowWindow(SW_HIDE)` with `_isWindowHidden = true;`. Restoring unhides via `ShowWindow(SW_SHOWNOACTIVATE)` and restores last saved session position in monitor work area.
+    - Music playback, playlists, volume, and mute state remain completely uninterrupted when the window is hidden.
+    - Close button on Music window remains functional, disposing window without terminating the background music service.
+  - **Modal Dialog Hosting Resolution**:
+    - Replaced clipped 38-DIP `ContentDialog` with dedicated standalone topmost window `PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle)`.
+  - **Verification**: 538 automated unit tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+
+- [x] **SwitchCast SwitchDeck UI & Interaction Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Wider Dock & Adaptive Sizing**:
+    - Increased default dock width to 860 DIPs (within the 820–950 DIP target range) with compact 38 DIP height, keeping the presenter companion clean and horizontal.
+    - Clamped against `(info.rcWork.Right - info.rcWork.Left) - 24` in both `ApplyWindowSizingAndPosition()` and `WM_GETMINMAXINFO` to guarantee the dock never overflows small laptop screens or low-resolution monitors.
+    - Default positioning remains horizontally centered at the top of the presenter's active monitor work area, while strictly preserving user-initiated dragging and repositioning.
+  - **Collapsible Control Groups (Groups A through E)**:
+    - **Group A (Source Control — Always Visible)**: Live status badge pill, Previous Source button, active source selector button with widened title display (up to 155 DIPs readable text with ellipsis) and chevron, Next Source button.
+    - **Group B (Presentation Controls — Collapsible)**: Dedicated expand/collapse chevron control (`TogglePresentationGroupCommand`); expanded view provides instant one-click toggles for Pause/Resume, Blackout/Restore, Presentation Cursor toggle, and Fullscreen toggle; collapsed view renders a compact launcher icon with an active indicator dot when Pause or Blackout is engaged.
+    - **Group C (Tools — Collapsible)**: Dedicated expand/collapse chevron control (`ToggleToolsGroupCommand`); expanded view exposes Drawing Tools and Music Player toggle buttons; collapsed view shows a compact launcher with an active indicator dot when Drawing Toolbar or Music Player is visible or audio is playing.
+    - **Group D (Contextual Controls)**: Dynamic row section visible only when PowerPoint (`PowerPointRowVisibility`) or Video (`VideoPlaybackRowVisibility`) is active. PowerPoint offers Prev/Progress/Next slide controls; Video offers -10s/Play-Pause/+10s/Time/Mute controls.
+    - **Group E (Window Controls)**: Distinct More Options (`...`), Hide SwitchDeck (`-`), and Stop & Close (`X`) with confirmation dialog.
+  - **Genuine Show/Hide Toggles**:
+    - *Drawing Tools*: Button now functions as a true visibility toggle (Closed -> Show -> Minimize -> Restore). Minimizing the toolbar preserves all drawing strokes and session annotations without stopping presentation or unloading the drawing engine.
+    - *Music Player*: Button functions as a true visibility toggle (Closed -> Show -> Minimize to 44x44 badge -> Restore). Audio playback, playlists, volume, and mute state remain completely uninterrupted when toggling window visibility.
+  - **High-Contrast Toggle Visuals**:
+    - All 6 toggle buttons (Blackout, Pause, Presentation Cursor, Fullscreen, Drawing Tools, Music Player) receive high-contrast solid Accent fill (`AccentFillColorDefaultBrush`) and pure white icons when active/ON.
+    - Inactive/OFF state displays transparent background with full-contrast icons.
+    - Audio playing state is explicitly separated from window visibility in both visual styling and tooltip text.
+  - **Improved Hidden SwitchDeck Handle (`PresenterDockTriggerWindow`)**:
+    - Enlarged trigger window dimensions from 50x5 DIPs to 120x20 DIPs centered at the top edge of the presenter monitor work area.
+    - Rendered with rounded corners and a centered downward chevron `∨` glyph via Win32 GDI with 85% layered window opacity.
+    - Hovering the handle immediately reveals the dock and keeps it visible until manually hidden again (`-`).
+    - Removed awkward gray line/handle from underneath the visible dock.
+  - **Hit-Testing & Teardown Safety**:
+    - Dynamic non-client passthrough hit-test regions are immediately updated on group expand/collapse and contextual visibility changes via `UpdateNonClientRegions()`.
+    - Maintained safe HWND lifecycle, subclass unhooking, and trigger window disposal on presentation stop and application close.
+  - **Verification**: 533 automated unit tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
+- [x] **SwitchCast Presenter Workspace UX v3 (Branch `feature/modular-presenter-workspace`)**:
+  - **Desktop Annotation Overlay — Surface A & PowerPoint Live Detection**:
+    - Created native Win32 layered transparent window (`WS_POPUP`, `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) rendered via GDI+ (`PixelFormat32bppPARGB`, `SmoothingModeAntiAlias`) and updated with `UpdateLayeredWindow`.
+    - Realized dual-surface architecture (Surface A on desktop screen over demonstrated app; Surface B on Presentation Output) bound to single authoritative `IAnnotationService`.
+    - Two Input Modes: Pointer mode (click-through `WS_EX_TRANSPARENT`) and Draw mode (intercepts mouse/pen strokes with `SetCapture` and returns `MA_NOACTIVATE` so focus is never stolen from demonstrated app).
+    - Mode Switching & Esc Key: `Esc` and right-click leave Draw mode; `Ctrl+Shift+A` toggles Draw mode globally without conflicting with other hotkeys.
+    - Capture Exclusion: Applied `SetWindowDisplayAffinity(hwnd, 0x00000011 /* WDA_EXCLUDEFROMCAPTURE */)` so Windows Graphics Capture excludes desktop overlay, preventing double-rendered strokes in Presentation Output.
+    - Z-Order Protection: In `WM_NCHITTEST`, hits over SwitchDeck, Drawing Toolbar, and Music Player return `HTTRANSPARENT`, keeping toolbars fully interactive in all modes.
+    - Target Tracking: Lightweight 100ms timer tracks active window moves/resizes/minimizes and automatically aligns or hides overlay.
+    - PowerPoint Slideshow Integration: Added Win32 `FindWindow("screenClass", null)` detection so the overlay tracks and aligns directly over active PowerPoint slideshows on the presenter's screen.
+  - **Fixed-Size Compact Music Player & Grouped Navigation**:
+    - Locked window to fixed 320 DIP width; dynamic height sizing: 190 DIPs for Now Playing and 265 DIPs for grouped Playlist View with strict `WS_THICKFRAME` removal and `WM_GETMINMAXINFO` clamping (strictly non-resizable by user).
+    - Added `ACTIVE` badge to active playlist and empty-state guidance for playlists without tracks.
+    - In-window grouped playlist view (Default and User-created playlists) with back button navigation.
+    - Minimized mode collapses to 44x44 floating badge at 0.5 opacity with drag-to-move and click-to-restore without playback interruptions.
+  - **Minimal SwitchDeck Redesign & Unmistakable States**:
+    - Streamlined primary dock row (480x38 DIPs); moved advanced options into organized More (`...`) menu grouped by Source mode, Presentation, PowerPoint, Video, Display.
+    - High-contrast visual button states: Blackout ON is filled with solid Accent brush and white glyph; Pause ON has distinct filled highlight; Drawing armed is highlighted with solid Accent fill; Music audio playback/mute is clearly differentiated from window visibility in both tooltips and styling.
+    - Replaced buggy hover-oscillating timers with an explicit state machine: Visible -> Hidden (manual hide click) -> Revealed (hover over 50x5 native top-edge trigger window). Stays revealed until manually hidden.
+  - **Polished Drawing Toolbar & Short-Display Protection**:
+    - Vertical toolbar with intentional 4-dot drag grip handle; recognizable highlighter marker glyph `&#xE891;`.
+    - Added live stroke thickness circle indicator and color preview.
+    - Wrapped controls in a `ScrollViewer` and clamped toolbar height to `info.rcWork.Height - 32` so bottom tools (Clear All, Minimize, Close) are never clipped on short displays or laptops.
+  - **Verification**: 529 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64.
+- [x] **SwitchCast Modular Presenter Workspace & Live Annotations (Feature Branch `feature/modular-presenter-workspace`)**:
+  - Implemented centralized `PresenterWindowCoordinator` (`IPresenterWindowCoordinator`) managing window states (`Closed`, `Visible`, `Minimized`), single HWND tracking, independent minimization/restoration, group minimize/restore (`MinimizeAll`, `RestoreAll`), and automated presentation teardown.
+  - Enhanced SwitchDeck (`PresenterDockWindow` / `PresenterDockViewModel` / `PresenterDockMenuWindow`): enabled native minimization (`OverlappedPresenter.IsMinimizable = true`), added Minimize button, launchers for Drawing Tools and Music & Playlists, and group minimize/restore options in the More menu.
+  - Built `AnnotationToolbarWindow` & `AnnotationToolbarViewModel`: independent floating WinUI 3 window supporting Pointer mode, Pencil, Ballpen, Highlighter, Eraser, color palette, stroke thickness presets, Undo, Redo, and Clear All.
+  - Built `MusicPlayerWindow` & `MusicPlayerWindowViewModel`: independent floating background music controller synchronized with the authoritative application-wide `IBackgroundMusicService` (no duplicate `MediaPlayer` or audio engine).
+  - Implemented live vector annotation overlay in `PresentationWindow.xaml` (`AnnotationCanvas`) positioned between presentation content (Layer 4) and blackout/privacy overlay (Layer 5). Blackout covers both content and annotations 100%.
+  - Normalized coordinate system `(0.0 .. 1.0)` mapping to visible content rectangle (accounting for aspect ratio, letterboxing, DPI, resize, and fullscreen transitions).
+  - Source-isolated and slide-isolated annotation contexts in `AnnotationService` with multi-level undo/redo and circle-segment eraser hit-testing.
+  - Added Control Dashboard header restore action (`RestorePresenterWorkspaceCommand`).
+  - Added automated unit test suite in `PresenterWindowCoordinatorTests.cs`, `AnnotationServiceTests.cs`, and `MusicPlayerWindowSyncTests.cs`, bringing automated tests to 516 passing tests (0 failures).
+- [x] **SwitchCast v1.5.1 OBS-Inspired GPU-Resident Presentation Pipeline**:
+  - Implemented zero-allocation COM vtable interop (`Services/Capture/Interop/NativeDirect3D11.cs`) for `ISwapChainPanelNative` (`63aad0b8-7c24-40ff-85a8-640d944cc325`), `IDirect3DDxgiInterfaceAccess`, `IDXGIFactory2`, `IDXGISwapChain1`, and `ID3D11Texture2D`.
+  - Built `Direct3D11GpuPresentationRenderer`: manages DXGI composition swapchain attached to WinUI 3 `SwapChainPanel`, creates application-owned GPU staging texture, copies capture frames via `CopyResource`, and presents directly without CPU bitmap conversion.
+  - Built `PresentationOutputRendererCoordinator`: dynamically routes frames to `Direct3D11GpuPresentationRenderer` when hardware is available and `EnableGpuPresentation` is true, with automatic zero-leak fallback to `Direct3D11PresentationRenderer` (SoftwareBitmap).
+  - Integrated `SwapChainPanel` (`PresentationSwapChainPanel`) into `PresentationWindow.xaml` Layer 2 with aspect-ratio letterboxing math, preserving the single HWND, blackout topmost overlay, freeze persistence, and multi-display relocation.
+  - Implemented preview readback decoupling in `CaptureSessionManager`: audience presentation receives immediate GPU frame dispatch, while dashboard preview readback is rate-limited to ~15 FPS (~66ms).
+  - Added user toggle `EnableGpuPresentation` in `SettingsViewModel` and `SettingsPage.xaml` (defaulting to `false` for initial evaluation).
+  - Extended performance telemetry: tracks `GpuFramesCopied`, `GpuFramesSubmitted`, `GpuPresentsCompleted`, `PreviewReadbacks`, `GpuRenderFailures`, and `SoftwareFallbackActivations`.
+  - Added unit test suite in `GpuPresentationPipelineTests.cs` and `PerformanceMetricsServiceTests.cs` bringing test count to 490 passing tests.
+- [x] **SwitchCast GitHub Community Governance Kit (`.github/`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/`)**:
+  - Implemented `SECURITY.md` establishing supported versions, offline local architecture alignment, private vulnerability reporting channels, and policy boundaries (no bug bounty, no SLAs/guarantees).
+  - Implemented `CONTRIBUTING.md` enforcing that all community contributions must arrive via Pull Requests, preserving sole merge and release authority with `@jczamora-git`, Clean Architecture compliance, and 480+ unit test gates.
+  - Implemented `.github/CODEOWNERS` assigning global repository ownership and review authority to `@jczamora-git`.
+  - Implemented GitHub Issue Forms in `.github/ISSUE_TEMPLATE/` (`bug_report.yml`, `feature_request.yml`, `config.yml`), validated against strict YAML syntax.
+  - Implemented `.github/pull_request_template.md` with layer boundary impact checks, test checklists, and privacy compliance.
+  - Authored `docs/MAINTAINER_GUIDE.md` detailing maintainer authority, PR review protocols, release checklists, and explicit documentation of manual GitHub settings requiring owner configuration (Branch rulesets on `main`, Private vulnerability reporting, Actions workflow write permissions).
+  - Updated `README.md` with concise Contributing and Security references and installer/portable download options.
+- [x] **SwitchCast v1.5.0 Installer SmartScreen & Code Signing Readiness (`installer/`)**:
+  - Implemented production-grade Authenticode signing engine (`installer/sign-target.ps1` and `installer/sign-file.cmd`) utilizing Windows SDK `SignTool` (`signtool.exe`), SHA-256 hashing (`/fd SHA256`), and RFC 3161 timestamping (`/tr http://timestamp.digicert.com /td SHA256`) with automatic Sectigo fallback.
+  - Configured Inno Setup script (`installer/SwitchCast.iss`) with conditional `SignTool=standard` and `SignedUninstaller=yes` under `#ifdef EnableSigning` to cryptographically sign both the setup wizard and uninstaller.
+  - Enhanced `installer/build-installer.ps1` with optional `-Sign` workflow, supporting Windows Certificate Store (CurrentUser / LocalMachine by Thumbprint or Subject) and PFX files with passwords.
+  - Implemented safe credential handling: passwords and keys are strictly excluded from source control and console logs, securely bridged to child processes via memory/environment variables.
+  - Added `-CheckSignatureOnly` mode to query Authenticode signatures of published executables and installers without rebuilding.
+  - Added strict signature verification gate (`signtool verify /pa /v` and `Get-AuthenticodeSignature`), failing the production-signed build if signing or verification fails.
+  - Preserved fast, zero-dependency unsigned local development build workflow (`.\installer\build-installer.ps1`), clearly labeling unsigned development artifacts vs production-signed releases.
+  - Authored comprehensive documentation in `installer/README.md` and `docs/releases/v1.5.0.md` detailing SmartScreen cloud reputation mechanics, the necessity of building reputation on certificate identity across versions, and viable options (SignPath Foundation, Azure Trusted Signing, Commercial OV with HSM token, Microsoft Store MSIX).
+- [x] **SwitchCast v1.5.0 Windows Installation Wizard (`installer/`)**:
+  - Implemented single-file standalone installer (`SwitchCast-Setup-v1.5.0-x64.exe`, 42.37 MB) built using Inno Setup 6 with LZMA2/ultra64 solid compression.
+  - Fixed persistent `AppId={{E5D91C08-36D4-4B7E-9721-7B32F7FEA780}}` ensuring clean in-place upgrades and zero duplicate uninstall entries.
+  - Per-user installation by default (`%LOCALAPPDATA%\Programs\SwitchCast`) with optional elevation dialog (`PrivilegesRequired=lowest`, `PrivilegesRequiredOverridesAllowed=dialog`).
+  - Running application safety watchdog via WMI (`IsAppRunning`) prompting users to close SwitchCast before installing or uninstalling without force-killing active sessions.
+  - Complete user data preservation: `%LOCALAPPDATA%\SwitchCast` (`settings.json`, `music_playlists.json`, logs) and imported media are never touched or deleted during upgrades or uninstall.
+  - Start Menu shortcut and optional Desktop shortcut with SwitchCast icon.
+  - Standard Windows Settings > Installed Apps uninstallation support.
+  - Automated build script (`installer/build-installer.ps1`) verifying build prerequisites, payload integrity, compilation, size calculation, and SHA-256 generation.
+  - Comprehensive documentation guide in `installer/README.md`.
+- [x] **Main Sidebar 'Buy me a coffee' Link**:
+  - Embedded minimal `NavigationViewItem` within `<NavigationView.FooterMenuItems>` anchored directly above `Settings`.
+  - Styled with Segoe MDL2 Cafe glyph `&#xEC32;` in coral accent (`{ThemeResource AppAccentBrush}`) and subtle external-link icon `&#xE8A7;`.
+  - Configured with `SelectsOnInvoked="False"`, full screen-reader accessibility (`AutomationProperties.Name`), and hover tooltip.
+  - Bound to `OpenCoffeeLinkCommand` in `MainViewModel` opening `https://paypal.me/itsjczamora` via `Windows.System.Launcher.LaunchUriAsync` without navigating away from the current page or interrupting presentations, music, or SwitchDeck.
+- [x] **v1.5.0 Live Performance Telemetry UI & Monitor**:
+  - **Live Performance Monitor in Settings > Performance**:
+    - Embedded compact, responsive performance telemetry panel directly below the existing rendering mode and adapter cards inside `SettingsPage.xaml`.
+    - Implemented live pulse indicator (coral accent `#FF5252` / `ThemeResource AppAccentBrush`) and badge indicating lightweight ~1-second sampling with zero disk logging.
+    - Responsive layout with `VisualStateManager` (`AdaptiveTrigger MinWindowWidth="720"`): displays two columns on wide layouts and stacks single-column on narrow layouts without horizontal scrollbar or overflow.
+  - **Real, Genuinely Measured Metrics**:
+    - **Resource Usage**: Process CPU usage (%) via `Process.TotalProcessorTime` elapsed delta normalized by `Environment.ProcessorCount * 100.0`. Physical working-set memory (MB) via `Process.WorkingSet64`. GPU utilization transparently reported as unsupported without elevated ETW tracing, adhering strictly to zero-overhead offline privacy policy (never fake numbers).
+    - **Presentation**: Live Presentation Output FPS (`Direct3D11PresentationRenderer`), Live Preview FPS (`Direct3D11PreviewRenderer`), Dropped/Superseded Frame Counter, Presentation Startup Latency (ms), and Last Source Switch Latency (ms).
+    - **Graphics & Direct3D 11 Pipeline**: Active Rendering Backend (`IDirect3D11DeviceProvider.ActiveBackendDescription`), Hardware / WARP indication, Primary DXGI display adapter name, D3D11 device reset count, and pipeline recovery health status.
+  - **Authoritative Idle States**:
+    - When presentation is inactive, Presentation Output FPS displays `"Not Presenting"`.
+    - When preview is inactive, Preview FPS displays `"Idle"`.
+    - Latencies not yet measured display `"Not Available"` (never fake zero values).
+    - When D3D11 graphics device is uninitialized, backend displays `"Not Initialized"`.
+  - **Clean Telemetry Lifecycle & Zero Leaks**:
+    - Governed by authoritative `EnablePerformanceDiagnostics` toggle in `SettingsViewModel`.
+    - Lightweight 1-second `DispatcherQueueTimer` runs only when telemetry is enabled, page is loaded, and Performance tab (Category 6) is active.
+    - Automatically stops sampling when navigating away from Performance tab, when `SettingsPage` is unloaded, or upon ViewModel disposal.
+    - When disabled, detailed monitor is hidden and a compact "Performance Monitor is Idle" card is displayed without stale values.
+- [x] **v1.5.0 Native Stability, Sources Synchronization & D3D11 Reset Hotfix**:
+  - **Sources Default Category & Synchronized Dropdown**:
+    - Introduced stable `SourceCategoryOption` model (`CategoryIndex`, `Name`, observable `Count`, observable `DisplayText = $"{Name} ({Count})"`) in `Models/SourceCategoryOption.cs`.
+    - `SourcesViewModel` maintains a permanent `ObservableCollection<SourceCategoryOption> CategoryOptions` collection initialized with 6 categories.
+    - Default selection initialized to index 1 (`Application Windows`), displaying discovered application windows automatically on fresh application launch.
+    - Bound `CategoryComboBox` in `Views/SourcesPage.xaml` to `CategoryOptions` with `SelectedItem="{x:Bind ViewModel.SelectedCategoryOption, Mode=TwoWay}"` and `DisplayMemberPath="DisplayText"`.
+    - In `Views/SourcesPage.xaml.cs`, moved `ViewModel = App.Current.Services.GetRequiredService<SourcesViewModel>()` before `InitializeComponent()`, ensuring the ComboBox binds to populated category options during initial page creation.
+    - Preserves category selection across session navigations (Dashboard <-> Sources) via singleton `SourcesViewModel` lifetime.
+    - Count updates in `UpdateCategoryHeaders()` update items in-place via `INotifyPropertyChanged` without resetting ComboBox selection or blanking the collapsed label.
+    - Hardened `ApplyFilter()` switch statement to safely default to Application Windows (`_ => _allWindows`), eliminating the previous bug where invalid/unselected states silently defaulted to Cameras (`_ => _allCameras`).
+    - Added guard in `OnSelectedCategoryIndexChanged` preventing out-of-range or negative indices (-1) from de-synchronizing selection.
+  - **P0 Invalid Window Handle (`0x80070578`) Teardown Guard**:
+    - Discovered root cause: during `StopPresentationAsync`, clearing active source triggered `OnViewModelPropertyChanged` for `IsActiveSourcePowerPoint` and `HasSecondaryRow`, enqueueing `ApplyWindowSizingAndPosition` via `DispatcherQueue.TryEnqueue`. Immediately afterward, `_dockService.CloseDock()` destroyed the window handle (`target.Close()`). When the dispatcher processed the queued lambda, `_appWindow.Resize(...)` ran on the destroyed HWND, throwing `COMException (0x80070578): Invalid window handle`.
+    - Added `_isClosed` flag to `Views/PresenterDockWindow.xaml.cs`, unsubscribing size/load/property/appwindow handlers in `OnWindowClosed`, setting `_appWindow = null`, and zeroing `WindowHandle = IntPtr.Zero`.
+    - Added `IsWindow(WindowHandle)` and `_isClosed` guards to `ApplyWindowSizingAndPosition`, `UpdateNonClientRegions`, `OnViewModelPropertyChanged`, and `OnAppWindowChanged` with defensive exception logging.
+    - Hardened `PresenterDockConfirmationWindow.xaml.cs` and `PresentationWindow.xaml.cs` to zero `WindowHandle` and null `_appWindow` on window closure.
+  - **Direct3D 11 Reset Diagnostics & Device Recovery**:
+    - Discovered root cause of 6 false device reset warnings: `SetRenderingMode()` in `Direct3D11DeviceProvider.cs` was unconditionally calling `ResetDevice()`, which logged a warning via `_metricsService?.RecordDeviceReset()`. Additionally, if `_winrtDevice` was null at startup, it called `ResetDevice()` even when setting the default Auto mode.
+    - Refactored `SetRenderingMode(mode)`: if mode is unchanged, returns immediately; if mode changed, safely recreates the device without calling `ResetDevice()` or recording false device loss events.
+    - In `CaptureSessionManager.cs`, added comprehensive diagnostics logging on genuine device loss (`0x887A0005`, `0x887A0007`, `0x887A0006`): HRESULT, Operation (`CaptureFrameProcessing`), Mode, Backend, Generation, RecoveryAttempt, and RecoveryResult. Removed duplicate `RecordDeviceReset()` call.
+    - Preserved complete Auto, PreferHardware, and CompatibilityMode adaptive rendering behavior.
+  - **Automated Test Matrix**: 471 unit & regression tests passing (100% pass rate).
+- [x] **v1.5.0 Lightweight Performance & Adaptive Rendering**:
+  - **Phase A — Hardware Capability Detection & In-Memory Performance Telemetry**:
+    - `IGraphicsCapabilityService` & `GraphicsCapabilityService`: Zero-allocation native DXGI 1.1 adapter enumeration (`CreateDXGIFactory1`, `EnumAdapters1`, `DXGI_ADAPTER_DESC1`) extracting adapter name, dedicated VRAM, shared system memory, vendor ID, and software flags.
+    - Probes Direct3D 11 hardware capability and exact feature levels (11.1, 11.0, 10.1, 10.0, 9.3) as well as WARP software rasterizer device creation.
+    - Accurately detects integrated GPUs (Intel UHD/Iris Xe, AMD Vega) to adapt queue pacing and memory footprint without forcing software rendering. Caches results and auto-refreshes on device change.
+    - `IPerformanceMetricsService` & `PerformanceMetricsService`: Real-time thread-safe performance counter aggregation (`Interlocked.Increment`, `Interlocked.Exchange`, `Stopwatch.GetTimestamp()`) for cold startup duration, presentation startup latency, source switch latency, preview FPS, output FPS, frame drops, queue depth, device reset count, and process memory with zero per-frame disk writes.
+  - **Phase B — Adaptive Rendering Backend Selection**:
+    - Implemented user-selectable `RenderingMode`: `Auto (Recommended)`, `Prefer Hardware`, and `Compatibility Mode`.
+    - Enhanced `IDirect3D11DeviceProvider` and `Direct3D11DeviceProvider` to initialize Direct3D 11 devices based on selected mode:
+      - `Auto`: Attempts hardware acceleration; seamlessly falls back to WARP software rasterizer if hardware creation fails.
+      - `Prefer Hardware`: Enforces hardware D3D11 device creation; reports exact HRESULT without silent software fallback.
+      - `Compatibility Mode`: Directly requests WARP software rasterizer (`D3D_DRIVER_TYPE_WARP`) for troubleshooting problematic or crashing GPU drivers.
+    - Corrected `D3D_DRIVER_TYPE_WARP = 5` in `NativeCaptureMethods.cs` (previously misdeclared as 2).
+    - Added `SetRenderingMode(mode)` supporting live backend switching with safe device recreation.
+  - **Phase C — GPU-Backed Frame Processing Improvements**:
+    - Optimized `CaptureSessionManager.cs` to copy surfaces directly with `BitmapAlphaMode.Premultiplied` in a single native pass via `SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied)`.
+    - Completely bypassed the secondary `SoftwareBitmap.Convert(...)` allocation and copy loop, saving ~8.3 MB per frame at 1080p and preventing unified memory bus thrashing on integrated GPUs.
+    - Enforced strict rate-limiting on dashboard preview (~15 FPS) in `Direct3D11PreviewRenderer.cs`, protecting audience-facing output priority.
+  - **Phase D & E — Software Fallback & Self-Healing Device Recovery**:
+    - Added automatic device-loss recovery in `CaptureSessionManager.cs` handling `DXGI_ERROR_DEVICE_REMOVED` (`0x887A0005`), `DXGI_ERROR_DEVICE_RESET` (`0x887A0007`), and `DXGI_ERROR_DEVICE_HUNG` (`0x887A0006`). Automatically resets `_deviceProvider`, increments metrics, and recreates `Direct3D11CaptureFramePool` without closing or recreating `MainWindow` or `SwitchDeck`.
+    - In `CaptureCoordinator.cs`, wired device reset and single recovery retry if capture start fails in `Auto` mode.
+  - **Phase F — Performance Settings UI & Documentation**:
+    - Added dedicated **Performance & Adaptive Rendering** category to `Views/SettingsPage.xaml` and `ViewModels/SettingsViewModel.cs` (Sidebar index 6, glyph `\uE9E9`).
+    - Rendering mode selection `ComboBox` (`Auto (Recommended)`, `Prefer Hardware`, `Compatibility Mode`).
+    - 3-card summary strip displaying Active Backend (`ActiveBackendText` & `HardwareAccelerationStatus`), Primary Graphics Adapter (Name & VRAM), and Direct3D Feature Level & Vendor.
+    - Adaptive Resource Profile notification banner informing presenter of current GPU profile.
+    - In-memory performance diagnostics toggle switch (`EnablePerformanceDiagnostics`).
+    - "Refresh Hardware Info" button bound to `RefreshPerformanceDataCommand`.
+  - **Automated Test Matrix**: 463 unit & regression tests passing (100% pass rate).
+- [x] **v1.4.0 Fix Playlist Refresh After Import**:
+  - **Automatic Refresh After Audio Import**:
+    - Dispatched `playlist.Tracks.Add(t)`, `playlist.NotifyTracksChanged()`, and `PlaylistChanged` to UI thread via `RunOnUIThreadAsync` and `IUIThreadDispatcher` in `BackgroundMusicService.AddTracksAsync`. WinUI 3 `ObservableVector` adapter receives collection notifications synchronously on the UI thread without dropping changes.
+    - Updated `MusicLibraryPage.xaml` playlist template to bind to observable `{x:Bind TrackCountText, Mode=OneWay}` instead of non-observable `Tracks.Count`. Left playlist counts update immediately on import.
+    - Accurately tracks imported track delta in `MusicLibraryViewModel.ImportAudioAsync`: reports `Imported N track(s). Added to "{playlistName}".` or `Selected audio files are already in this playlist.`.
+    - Preserves currently selected playlist, active track, and continuous playback during imports without page reloads.
+  - **Mini Refresh Button & Subtle Loading Indicator**:
+    - Added compact 24x24 refresh icon button (`\uE72C`, `SubtleButtonStyle`) beside the PLAYLISTS heading in `MusicLibraryPage.xaml`.
+    - Added subtle 14x14 `ProgressRing` indicating refresh progress.
+    - Bound to `RefreshPlaylistsCommand`, which reloads playlists from disk and preserves `SelectedPlaylist` and `SelectedTrack` by ID.
+  - **In-Place Reconciliation & State Synchronization**:
+    - Reconciles `MusicPlaylist` and `MusicTrack` items in `BackgroundMusicService.LoadPlaylistsAsync()` by ID and file path instead of calling destructive `_playlists.Clear()`.
+    - Prevents `CurrentTrack` severance, retains audio volume, position, and repeat/shuffle settings, and prevents duplicate tracks.
+    - Synchronizes changes with SwitchDeck music popup (`PresenterDockMenuWindow.xaml`) via `PlaylistChanged`.
+  - **Automated Test Matrix**: 443 unit & regression tests passing (100% pass rate).
+- [x] **v1.4.0 Responsive Sources Page Refinement**:
+  - **Application Windows Default Category**:
+    - Initialized `SourcesViewModel.SelectedCategoryIndex = 1` (Application Windows) as the default selected category when opening the Sources page for the first time.
+    - Category dropdown, search query, and Queued Only filters seamlessly reflect Application Windows on page load.
+    - When presenters navigate away (e.g. to Dashboard, Settings, or Music Library) and return to Sources, their manually selected category is preserved throughout the session via the singleton `SourcesViewModel` lifecycle.
+    - Presentation queue, On Air selection, and hotkey switching behavior remain untouched and fully synchronized.
+  - **4-Area Page Hierarchy**:
+    - **Header**: Title "Sources", description "Select windows, displays, and media to include in your presentation." Actions: Primary "Import PowerPoint", Secondary "Refresh", and "Add Media". Actions gracefully wrap below title on viewports <840px without squeezing or clipping.
+    - **Search & Filtering Toolbar**: Compact border container with dedicated full-width search `TextBox` (left-aligned `\uE721` icon, inline clear action, placeholder `Search windows, displays, media, or PowerPoint...`, min width 240px), compact category dropdown `ComboBox` (width 210px, live catalog counts for all 6 categories), and compact "Queued Only" checkbox filter.
+    - **Source Results**: Compact source cards (~52-56px height) featuring 32x32 icon tile (native app icon or glyph), primary title with character ellipsis and complete tooltip, secondary metadata, unavailability badge, and queue checkbox announcing source title for screen readers. Removable source types (Media and PowerPoint) provide individual delete actions.
+    - **Queue Summary Footer**: Compact footer displaying `{count} sources queued`, dynamic hotkey hint on wide desktop viewports (`• Switch sources via hotkeys (Ctrl+Shift+Right/Left) or Presenter Dock.`), collapsed on small viewports to save vertical space. Updates immediately when any checkbox changes.
+  - **Responsive 3-Tier Layout Rules**:
+    - `Wide (>=840px)`: Actions right-aligned in header; search, category dropdown, and Queued Only share a single toolbar row; hotkey hint visible in queue summary footer.
+    - `Medium (560-839px)`: Header actions wrap below title; search occupies full row; category dropdown and Queued Only occupy second row; hotkey hint collapsed.
+    - `Narrow (<560px)`: Header actions wrap; search, category dropdown, and Queued Only stack vertically; hotkey hint collapsed. No horizontal clipping down to 895x690 windowed mode.
+  - **Live Search & Results Feedback**:
+    - Real-time partial matching across title, process name, process path, media path, PowerPoint path, display name, and camera device ID.
+    - Separate search feedback text (e.g. `1 result`, `3 results`) displayed beneath toolbar when searching.
+    - Tailored empty states for search misses (`No matching sources - Try another search term or change the category`), empty queue (`No queued sources`), and empty categories.
+  - **Polite Import Notifications**:
+    - When importing PowerPoint or media while active filters or category exclude the item, non-intrusive `InfoBar` appears: `"{fileName} imported successfully"` with a "View" button that switches category and clears conflicting search terms without silently erasing active user state.
+  - **Automated Test Matrix**: 437 unit & regression tests passing (100% pass rate).
+- [x] **v1.4.0 UI & Playback Stability Recovery (Immediate Import Refresh, Responsive Sources, Direct Playlist Track Selection, Audio Stutter & Rewind Fixes)**:
+  - **Immediate Import Refresh**:
+    - PowerPoint Import (`SourcesViewModel.AddPowerPointAsync`): Automatically switches to PowerPoint category (or All Sources), clears stale search query if non-empty, and refreshes `DisplayedSources` and category counts immediately on `DispatcherQueue` without manual page navigation or manual refresh.
+    - Audio Import (`MusicLibraryViewModel.ImportAudioAsync`): `SelectedPlaylistTracks` returns `ObservableCollection<MusicTrack>`, and collection changes notify immediately on UI thread without needing page reload or restart.
+  - **Redesigned Responsive Sources Filtering**:
+    - Replaced horizontal radio buttons with a compact category selector dropdown (`ComboBox`) featuring all 6 categories with live counts: All Sources, Application Windows, Displays & Monitors, Media Files, PowerPoint, Cameras.
+    - Paired with a dedicated full-width search `TextBox` featuring an inline clear-search action button.
+    - Fully responsive across windowed (895x690, 1024x768, 1280x720) and maximized (1920x1080) viewports without horizontal clipping.
+  - **Enhanced Search Filtering**:
+    - Real-time case-insensitive partial matching across source title, process name, process path, media file path, PowerPoint presentation path, monitor device name, and camera device ID.
+  - **Music Library UI Refinement**:
+    - Direct play button on each track row playing the exact selected song immediately, even when shuffle mode is active.
+    - Added green speaker playing indicator (`\uE767`) bound to `PlayingIndicatorVisibility` on actively playing track.
+    - Full file path hover tooltips on track titles.
+    - Clear distinction between selected playlist row and currently playing track.
+  - **SwitchDeck Direct Song Picker**:
+    - Implemented bounded scrollable track list (`ListView` with `MaxHeight="115"`) inside the Music popup of `PresenterDockMenuWindow.xaml`.
+    - Shows track title, duration, playing indicator, and one-click play action.
+    - Allows direct song selection while presenting without interrupting PowerPoint, Camera, Video, or window capture.
+  - **Audio Stutter and 1-Second Rewind Fix**:
+    - Root cause identified: In `DashboardViewModel.cs`, two-way binding on `MusicPositionSeconds` triggered programmatic seek callbacks on every 250ms timer tick when Slider snapped floating values, constantly flushing the MediaPlayer audio buffer and causing 1-second skips.
+    - Fixed slider binding by decoupling progress display from programmatic seeking, implementing dedicated user scrubbing state (`_isMusicScrubbing`), adding `PointerPressed` and `PointerCaptureLost` handlers, and introducing a 50ms deduplication guard on `BackgroundMusicService.Seek`.
+  - **Targeted Playback Diagnostics**:
+    - Structured diagnostics in `BackgroundMusicService` and `MediaPresentationService` recording `TrackStarted`, `MediaOpened`, `MediaEnded`, `MediaFailed`, `PlaybackStateChanged`, `RepeatModeChanged`, `ShuffleChanged`, player initialization/disposal, and `Seek` requests (recording request source, previous position, requested position, track ID, sequence number, and thread ID).
+  - **Preserved Dual-Player Isolation**:
+    - Video `MediaPlayer` in `MediaPresentationService` and Audio `MediaPlayer` in `BackgroundMusicService` remain completely isolated.
+  - **Automated Test Matrix**: 432 tests passing (100% pass rate).
+- [x] **v1.4.0 Diagnostics & Logs UX Rework (Remove Intrusive Crash Banners, Centralize Reports, Fix Dialog Positioning)**:
+  - **Removed Dashboard Crash Banner**:
+    - Completely removed the large recovery `InfoBar` from `Views/DashboardPage.xaml` and code-behind event handlers.
+    - Removed `CheckForPreviousCrash()` query from `DashboardViewModel.cs` constructor, preventing historical disk incident files (such as `SC-20261019-D7EC6B4C`) from resurfacing as intrusive startup crash banners.
+    - Dashboard remains clean and dedicated to presentation status, source switching, preview workspace, presentation controls, and background music summary.
+  - **Centralized Diagnostics in Settings > Diagnostics & Logs**:
+    - Renamed Category 5 to "Diagnostics & Logs" in `Views/SettingsPage.xaml` navigation and page content.
+    - Added clean 3-card summary strip: Recent Incidents count, Last Recorded Error summary with timestamp, and Log Storage Location path.
+    - Implemented clean empty state ("No errors recorded") when no unhandled exceptions exist.
+    - Styled incident history with severity badges, component badges, incident reference ID, hex HRESULT, formatted timestamp, error title, and technical operation details.
+    - Added user confirmation `ContentDialog` prior to clearing incident history.
+  - **Disk History Loading & Persistence in `ErrorReportingService`**:
+    - Enhanced `GetRecentIncidents()` in `Services/Diagnostics/ErrorReportingService.cs` to enumerate up to 10 stored `incident-*.json` disk files, deserialize them safely, deduplicate with in-memory incidents, and sort newest first.
+    - Historical incidents remain preserved on disk and accessible in Settings without causing false startup alerts.
+    - Preserved offline privacy: 100% local storage, redaction of sensitive paths/credentials, zero telemetry, and user-initiated GitHub/developer reporting.
+  - **Centered Error Report Dialog**:
+    - Centered `ErrorReportDialog` relative to `MainWindow` by parenting to `App.MainWindowInstance.Content.XamlRoot` and configuring `Width="580"`, `MinWidth="480"`, `MaxWidth="640"`, `HorizontalAlignment="Center"`, and `VerticalAlignment="Center"`.
+    - Resolved native HWND via `App.MainWindowInstance` for file save picker operations.
+  - **Clean Shutdown Verification**:
+    - Clean exits with `ShutdownApproved = true` in `ApplicationLifecycleService` do not create crash records.
+  - **Automated Test Matrix**: 429 tests passing (100% pass rate).
+- [x] **v1.4.0 Music Library, Playlist Navigation, Startup Crash Fix & Incident Report UI Polish**:
+  - **Startup Crash Resolution (`COMException 0x80004005` in `LookupConverter`)**:
+    - Identified missing resource reference `{StaticResource BoolToAccentBrushConverter}` in `DashboardPage.xaml` bound to `IsMusicShuffleEnabled`.
+    - Removed dynamic converter lookup and bound to `MusicShuffleOpacity` and `{ThemeResource AppAccentBrush}`, eliminating `0x80004005` during Dashboard initialization.
+  - **Dedicated Music & Playlists Navigation**:
+    - Added "Music & Playlists" navigation item (`\uE8D6`) to `MainWindow.xaml` NavigationView.
+    - Implemented `MusicLibraryPage.xaml`, `MusicLibraryPage.xaml.cs`, and `MusicLibraryViewModel.cs`.
+    - Integrated with `NavigationService.NavigateToMusicLibrary()` without disrupting ongoing presentations or active background music playback.
+  - **Working Native Audio Importer**:
+    - Multi-file native file picker via `Win32MediaPickerService` initialized with `MainWindow` native HWND.
+    - Supported formats: `.mp3`, `.wav`, `.m4a`, `.aac`, `.wma`.
+    - Prevents duplicate tracks based on full canonical path while safely allowing identical file names across different directories.
+    - Gracefully handles user cancellation without false error notifications.
+  - **Comprehensive Playlist Management & Persistence**:
+    - Full playlist lifecycle: Create, Rename, Delete, Set Active Playback, Add/Remove/Reorder tracks.
+    - Reuses existing Default Playlist singleton without creating redundant duplicates.
+    - Atomic persistence across application restarts preserving track library, order, repeat mode, shuffle preference, volume, and mute status.
+    - Gracefully handles missing/moved media files with explicit `IsAvailable` status and warning badges.
+  - **Two-Way SwitchDeck Synchronization**:
+    - Added "Manage Playlists" button in SwitchDeck music popup (`PresenterDockMenuWindow.xaml`), activating `MainWindow` and navigating to `MusicLibraryPage` without restarting playback or interrupting live presentation.
+    - Real-time synchronization of playlist renames, additions, deletions, active selection, and now-playing transport status across SwitchDeck and Music Library.
+  - **Dual-Player Isolation Verification**:
+    - Strict physical separation maintained between `BackgroundMusicService` and `MediaPresentationService`.
+    - Video playback and Background Music playback do not interfere in transport, volume, mute, seek, or lifecycle.
+  - **Streamlined Dashboard Music Section**:
+    - Replaced heavy playlist editing on Dashboard with a compact playback overview + "Manage Playlists" direct shortcut.
+  - **Incident Report UI Polish & Field Mapping**:
+    - Centered `ErrorReportDialog` relative to `MainWindow` with responsive wrapping buttons and non-clipped "Copy Report" button.
+    - Diagnostic details collapsed by default; non-overlapping bottom `InfoBar` for copy/save feedback.
+    - Fixed field mapping: `Active Source` sanitized to `"None"` when null or corrupted (preventing HRESULT or exception message leakage into source name), `Error Code` mapped to hex HRESULT.
+    - Persist task tracking and robust deletion handling in `ErrorReportingService` ensuring atomic cleanup.
+  - **Automated Test Matrix**: 426 tests passing (100% pass rate).
+- [x] **Mandatory Dual-Player Isolation Guards (Video MediaPlayer vs Background Music MediaPlayer)**:
+  - **Strict Service Isolation**: `MediaPresentationService` exclusively owns its dedicated `MediaPlayer` for presentation output video; `BackgroundMusicService` exclusively owns its dedicated `MediaPlayer` for background music. Neither service shares instances, mutable state, or disposal.
+  - **Command Ownership**: SwitchDeck and Dashboard video commands (`ToggleVideoPlaybackCommand`, `RestartVideoCommand`, `SeekBackward10Command`, `SeekForward10Command`, `ToggleMediaMuteCommand`) exclusively control `MediaPresentationService`. SwitchDeck music commands (`ToggleBackgroundMusicPlayPauseCommand`, `NextBackgroundMusicTrackCommand`, `PreviousBackgroundMusicTrackCommand`, `ToggleBackgroundMusicShuffleCommand`, `CycleBackgroundMusicRepeatModeCommand`, `ToggleBackgroundMusicMuteCommand`) exclusively control `BackgroundMusicService`. PowerPoint and source switching commands remain strictly separate.
+  - **Independent State and Settings**: Video properties (`IsVideoPlaying`, `IsVideoPaused`, `IsVideoEnded`, `Position`, `Duration`, `Volume`, `IsMuted`) and Music properties (`IsPlaying`, `IsPaused`, `CurrentTrack`, `CurrentPlaylist`, `RepeatMode`, `IsShuffleEnabled`, `Position`, `Duration`, `Volume`, `IsMuted`) use independent events and notifications. Video volume/mute persists via `settings.json`; music volume/mute/playlist persists via `playlists.json`. Added explicit isolated helper methods to `IApplicationSettingsService`.
+  - **Independent Playback Lifecycle**: Source switching (`Window -> Video -> PowerPoint -> Camera -> Video`) never stops, resets, or recreates the music player; music track changes never reset On Air presentation. Video ended never advances music; music ended never advances presentation sources. The only intentional coordination is the explicit `StopPresentationAsync` session-stop policy.
+  - **Player Lifetime Safety**: Video player and Music player dispose independently with zero shared `MediaSource`, no stale callbacks, no cross-thread XAML notifications, and no double disposal.
+  - **SwitchDeck UI Isolation**: Background Music controls open in their own contextual popup available across all sources, preserving the compact main Dock and source-specific secondary control rows (Video playback row, PowerPoint slide row).
+  - **Mandatory 16-Test Regression Matrix**: Implemented and verified in `SwitchCast.Tests/Services/DualPlayerIsolationTests.cs` (TEST 1 through TEST 16 all passing). Total test count increased from 395 to 411.
+- [x] **P0 Startup Termination Resolution — COMException (0x80004005) in WinRT.Runtime.dll Fixed**:
+  - **Runtime Evidence & Forensic Investigation**:
+    - `MainWindow` successfully initialized (`HWND=0x70DDC | PID=12136 | Thread=1`).
+    - Immediately after, `MainWindow.Activate()` and `OnNavViewLoaded` navigated to `DashboardPage`.
+    - WinRT threw unhandled `System.Runtime.InteropServices.COMException` (`HResult=0x80004005 (E_FAIL / Unspecified error)`), crashing `SwitchCast.exe` with exit code `0xFFFFFFFF (-1)`.
+    - Stack trace captured via newly hardened synchronous incident flush:
+      ```
+      at ABI.System.Collections.Generic.IDictionaryMethods`2.Indexer_Get(IObjectReference obj, Dictionary`2 __lookupCache, K key)
+      at Microsoft.UI.Xaml.ResourceDictionary.get_Item(Object key)
+      at SwitchCast.Views.DashboardPage.DashboardPage_obj1_Bindings.LookupConverter(String key)
+      at SwitchCast.Views.DashboardPage.DashboardPage_obj1_Bindings.Update_ViewModel_IsMusicShuffleEnabled(Boolean obj, Int32 phase)
+      at SwitchCast.Views.DashboardPage.DashboardPage_obj1_Bindings.Initialize()
+      at SwitchCast.Views.DashboardPage.DashboardPage_obj1_Bindings.Loading(FrameworkElement src, Object data)
+      ```
+  - **Confirmed Root Cause**:
+    - In commit `8af982d`, `Views/DashboardPage.xaml` referenced `{StaticResource BoolToAccentBrushConverter}` and `{StaticResource InvertedBoolToVisibilityConverter}` without registering them in `App.xaml` or `Page.Resources`.
+    - When WinUI 3 XAML bindings initialized on page loading on the ASTA UI thread, `DashboardPage_obj1_Bindings.LookupConverter` queried native COM `ResourceDictionary::Lookup` for `"BoolToAccentBrushConverter"`. Missing resource lookups throw native COM `E_FAIL` (`0x80004005`).
+    - Because WinUI `App.OnUnhandledException` previously logged using asynchronous background tasks (`LogException`), fast process termination prevented the exception details from being written to disk.
+  - **Remediation**:
+    - **Eliminated Missing Dynamic Converters**: Replaced dynamic string-based resource lookups in `DashboardPage.xaml` with direct ViewModel properties:
+      - Added `EmptyPlaylistVisibility` and `PlaylistTracksVisibility` to `DashboardViewModel`.
+      - Added `MusicShuffleOpacity` and `MusicRepeatOpacity` to `DashboardViewModel` with `ThemeResource AppAccentBrush`.
+      - Replaced `InvertedBoolToVisibilityConverter` in `DataTemplate` with a statically-qualified compile-time method binding `{x:Bind views:DashboardPage.InvertBoolToVisibility(IsAvailable), Mode=OneWay}`.
+    - **Synchronous Critical Incident Log Flushing**:
+      - Updated `App.OnUnhandledException` to call `SwitchCastDiagnostics.LogCritical(...)` instead of `LogException`.
+      - Hardened `ErrorReportingService.FlushCriticalIncident(...)` to synchronously append the full exception type, hex HRESULT, message, thread ID, and stack trace to the daily log file before returning, guaranteeing diagnostic capture during unhandled terminating crashes.
+  - **Validation & Native Testing**:
+    - 3-cycle automated native launch, verification, and clean close loop passed without errors.
+    - Native Release x64 binary execution verified: `PID=24940, HWND=462294, Responding=True`.
+    - Full automated test suite: **395 tests passing (0 failures, 0 skipped)**.
+- [x] **SwitchDeck Independent Background Music Playlists & Cursor Controls**:
+  - Independent audio playlist management (Create, Rename, Delete, Reorder, Import audio files) via `BackgroundMusicService`.
+  - Floating SwitchDeck mini music player and expanded menu popup.
+  - Presentation cursor visibility toggle (`ShowPresentationCursor`) synchronized between settings, capture sessions (`ICaptureSessionManager.IsCursorCaptureEnabled`), and audience-facing presentation output window (`WM_SETCURSOR` client subclassing).
+- [x] **Critical Dock Close & Application Exit Hotfix (MainWindow Preservation & AccessViolationException Fix)**:
+  - **Confirmed Root Causes**:
+    1. **Synchronous Task Continuation Reentrancy & Window Destruction Order Inversion**: In `PresenterDockConfirmationWindow.xaml.cs`, `Dismiss(bool confirmed)` called `_tcs?.TrySetResult(confirmed)` before `Close()`. Because `_tcs` was instantiated without `TaskCreationOptions.RunContinuationsAsynchronously`, setting the result executed continuations inline synchronously on the UI thread. The awaiting method `CloseDockAsync` immediately called `StopPresentationAsync` and then `PresenterDockService.CloseDock()`, which destroyed `PresenterDockWindow`.
+    2. **Win32 GWLP_HWNDPARENT Cross-Window Ownership Tearing**: `PresenterDockConfirmationWindow` was parented/owned by `PresenterDockWindow` via `SetWindowLongPtr(GWLP_HWNDPARENT, ownerHwnd)`. In Win32, destroying an owner window causes Windows to automatically destroy all owned child windows. When the call stack unwound back to `Dismiss()` in `PresenterDockConfirmationWindow` and called `Close()`, WinUI 3 attempted to dismantle an already-destroyed XAML Island / HWND, throwing native `AccessViolationException` (`0xC0000005`) in `Microsoft.WinUI.dll` on `Window.Close()`.
+    3. **Process Crash Appeared as Unintended Application Exit**: Because `AccessViolationException` in .NET 8 is a corrupted process state exception, it bypassed standard `try { Close(); } catch {}` blocks and immediately crashed `SwitchCast.exe`, creating the perception that clicking "Stop & Close" closed the entire application.
+    4. **Duplicate MainWindow Activations**: `StopPresentationAsync` authoritatively activated `MainWindow` and navigated to Dashboard. Right after, `PresenterDockViewModel.CloseDockAsync` invoked `_dockService.ShowDashboard()`, which triggered a second, redundant `ActivateMainWindow()` call on `App.xaml.cs`.
+  - **Remediation**:
+    - **Removed Win32 `GWLP_HWNDPARENT`**: Decoupled `PresenterDockConfirmationWindow` from native window ownership coupling. Topmost z-order is safely and independently maintained via `OverlappedPresenter.IsAlwaysOnTop = true` and `WS_EX_TOOLWINDOW`.
+    - **Clean Dialog Self-Closing Before Task Resolution**: In `Dismiss(bool confirmed)`, the confirmation window immediately logs the request and calls `Close()`. On the `Closed` event, `_tcs.TrySetResult(_userConfirmed)` is signaled with `TaskCreationOptions.RunContinuationsAsynchronously`, guaranteeing the confirmation window is completely closed and dismantled before `StopPresentationAsync` or `CloseDock` commences.
+    - **Single Authoritative Dashboard Activation**: Removed the redundant `_dockService.ShowDashboard()` call from `PresenterDockViewModel.CloseDockAsync` when an active presentation is being stopped. `StopPresentationAsync` authoritatively activates `MainWindow` and navigates to the Dashboard. When closing an idle dock, `ShowDashboard()` is preserved.
+    - **Programmatic Close Guard**: Added `IsClosingProgrammatically` flag to `PresenterDockWindow` and set it in `PresenterDockService.CloseDock()` to prevent `AppWindow.Closing` from intercepting programmatic dock closures.
+    - **Window Lifecycle Diagnostics**: Added detailed logging with HWND, PID, event name, and stop sequence ID across `MainWindow`, `PresentationWindow`, `PresenterDockWindow`, `PresenterDockConfirmationWindow`, `PresentationCoordinator`, and `PresentationWindowService`.
+    - **Regression Test Coverage**: Added `DockCloseLifecycleHotfixTests.cs` (7 tests covering active cancel, stop & close, dashboard stop, idle dock close, 25-cycle repeated stress, native HWND validity checks, and shutdown bypass). Total test suite expanded to 379 passing tests.
+- [x] **P0 Native Crash Recovery — AccessViolationException After Stop Presenting Fixed**:
+  - **Confirmed Root Cause**:
+    1. **Asynchronous `SetBitmapAsync` Racing Window Destruction**: In `PresentationCoordinator.StopPresentationAsync`, `_outputRenderer.Clear()` was enqueuing an asynchronous delegate to the WinUI UI thread that created a 1x1 `SoftwareBitmap` and called `await _softwareBitmapSource.SetBitmapAsync(emptyBitmap)`. Meanwhile, `_presentationWindowService.ClosePresentationWindow()` invoked `target.Close()`, destroying the `PresentationWindow`'s native HWND and XAML visual tree. `SoftwareBitmapSource` is a singleton COM object whose underlying WinUI DComp visual connection held references into the destroyed `Image` element. When `SetBitmapAsync` completed its composition update on freed visual memory, `Microsoft.WinUI.dll` crashed with `AccessViolationException` (`0xC0000005: Attempted to read or write protected memory`).
+    2. **Missing Native Control Teardown**: `PresentationWindow.xaml.cs` never set `PresentationOutputImage.Source = null`, `PresentationDirectImage.Source = null`, or `PresentationVideoPlayer.SetMediaPlayer(null)` prior to `Close()`. Native DirectX composition and MediaPlayer references remained bound into destroyed XAML controls.
+    3. **PresentationViewModel Leak & Dangling Subscriptions**: `PresentationViewModel` was never disposed on window close, leaking singleton subscriptions to `_presentationStateService` and `_presentationCoordinator`.
+    4. **Inverted Stop Cleanup Sequence**: `_outputRenderer.Clear()` was invoked before `_captureCoordinator.StopPreviewAsync()` and `_cameraCaptureService.StopCaptureAsync()`, allowing lingering capture frames to queue into the renderer during teardown.
+    5. **Non-Idempotent Stop Invocations**: Simultaneous stop calls from Dashboard, Presenter Dock, hotkeys, or window close would execute duplicate destructive cleanup passes.
+  - **Remediation**:
+    - **Reordered Stop Lifecycle**: In `PresentationCoordinator.ExecuteStopPresentationAsync`, stopped Camera frame acquisition first -> stopped WGC capture second -> stopped PowerPoint slideshow/slides third -> stopped Media Video & cleared Image fourth -> cleared output renderer generations fifth -> transitioned status to `Idle` sixth -> closed and cleaned up `PresentationWindow` seventh -> activated MainWindow and navigated to Dashboard eighth.
+    - **Stop Idempotency**: Implemented `_activeStopTask` deduplication guarded by `_stopLock`. Concurrent Stop calls await the single in-flight Stop task without executing duplicate cleanup.
+    - **PresentationWindow Explicit Teardown**: Added `Cleanup()` to `PresentationWindow.xaml.cs` (called idempotently on `ClosePresentationWindow` and `Closed`). Detaches `PresentationOutputImage.Source = null`, `PresentationDirectImage.Source = null`, `PresentationVideoPlayer.SetMediaPlayer(null)`, unsubscribes `ViewModel.PropertyChanged` and `ThemeChanged`, calls `Bindings.StopTracking()`, and disposes `ViewModel`.
+    - **Safe Atomic Generation Clear**: Updated `Direct3D11PresentationRenderer.Clear()` to atomically increment `_currentGeneration` and reset `_isProcessingFrame = 0` without queuing dangerous, unnecessary 1x1 `SetBitmapAsync` calls into tearing-down XAML trees.
+    - **Expected Cancellation Handling**: Explicitly caught `OperationCanceledException` (including `TaskCanceledException`) in `Direct3D11PresentationRenderer` and `Direct3D11PreviewRenderer`, classifying them as expected source-switching cancellations rather than logging false render error incidents.
+    - **Eliminated Duplicate Dashboard Activation**: Fixed Presenter Dock close to only invoke secondary `ShowDashboard()` when closing while idle; when closing while presenting, `StopPresentationAsync` acts as the single authoritative dashboard activator.
+- [x] **Dock Modal & UI Consistency Hotfix (Centered Confirmation Dialog, Responsive Layout, and Official Website Link)**:
+  - **Decoupled Centered Presenter Dock Close Modal**:
+    - **Confirmed Root Cause**: `ShowCloseConfirmationDialogAsync` previously showed a `ContentDialog` inside `PresenterDockWindow`'s visual tree, attempting to resize the dock window via a 210 DIP height hack. Because `PresenterDockWindow` is an always-on-top, borderless floating window with non-client drag regions configured via `InputNonClientPointerSource`, clicks were intercepted as window drags or swallowed, causing focus freezes, visual clipping, and occasional deadlocks.
+    - **Remediation**: Created `PresenterDockConfirmationWindow` as a dedicated, standalone modal Window with `OverlappedPresenter` (`IsAlwaysOnTop = true`, borderless, ToolWindow style). Sized at 480x210 DIPs, centered on the monitor work area where the Presenter Dock is located. Temporarily disables the dock via Win32 `EnableWindow(dockHwnd, false)` while open, and re-enables and restores foreground upon closure. Supports full keyboard navigation (Escape to Cancel, Enter, Tab). Restored `PresenterDockWindow`'s clean fixed height (52 DIPs single row / 86 DIPs secondary row).
+  - **Standardized Maximized MainWindow Layout**:
+    - **Confirmed Root Cause**: `DashboardPage.xaml` and `SourcesPage.xaml` had `HorizontalAlignment="Left"` with `MaxWidth="1040"`, while `SettingsPage.xaml` had `HorizontalAlignment="Stretch"` with `MaxWidth="1080"`. On maximized 1080p/1440p displays, Dashboard and Sources were pinned to the left edge with large empty space on the right, while Settings was centered. In Settings, categories with fewer controls caused horizontal shifting.
+    - **Remediation**: Introduced a unified responsive container pattern across `DashboardPage`, `SourcesPage`, and `SettingsPage`: `Grid HorizontalAlignment="Stretch"` hosting a `StackPanel MaxWidth="1160" HorizontalAlignment="Stretch" Padding="28,20,28,28"`. Fixed `SettingsPage` category navigation column to 200 DIPs with flexible `Width="*"` detail panel and explicit `HorizontalAlignment="Stretch"` on all category borders, ensuring a locked, stable position with zero horizontal shifting across all 6 categories.
+  - **Official SwitchCast Website Link**:
+    - Replaced the General & About "Repository" row with "Website" pointing to `https://switchcast.wasmer.app/`.
+    - Added `WebsiteUrl` and `OpenWebsiteCommand` to `SettingsViewModel`, opening the system default browser via `Windows.System.Launcher.LaunchUriAsync` with graceful error handling.
+    - Updated `SettingsViewModelTests` to assert the website URL. Internal GitHub Issues diagnostic reporting remains untouched.
+- [x] **Full Stability & Regression Recovery Pass (Stop/Dock Lifecycle Contract, Diagnostic Crash/Hang Watchdog, Camera Frame Task Observation, PowerPoint Slide Preservation, Video Stutter Fix)**:
+  - **Authoritative Lifecycle Contract (Actions A - D)**:
+    - **Action A (Stop Presenting)**: Fully terminates active capture/media/slideshow/camera, clears and closes Presentation Output window, restores and activates MainWindow, navigates to Control Dashboard, preserves the application process, and leaves source library and queue data intact without creating duplicate windows.
+    - **Action B (Dock X Confirmation)**:
+      - *Active presentation*: Displays custom modal confirmation dialog ("Stop presentation and close Dock?", "A presentation is currently running. Closing the Presenter Dock will also stop the presentation and close Presentation Output.", Actions: "Cancel", "Stop & Close"). Dynamically expands window bounds to 210 DIPs to prevent dialog clipping. "Cancel" preserves presentation and dock; "Stop & Close" calls authoritative `StopPresentationAsync`, closes output window, closes dock, and activates Dashboard without terminating application.
+      - *Idle*: Closes Floating Dock immediately with zero confirmation prompt, activating Dashboard.
+    - **Action C (Application Shutdown)**: MainWindow exit confirmation coordinates clean termination; secondary dock confirmation is bypassed, Dashboard is never reactivated, and all resources are properly disposed.
+    - **Action D (Show/Hide Hotkey)**: Non-destructive visibility toggle via `ToggleDock()`; never triggers stop presentation or close confirmation.
+  - **Crash and UI Hang Diagnostics & Startup Previous-Crash Banner**:
+    - **Synchronous Critical Flush**: Added `FlushCriticalIncident` to `IErrorReportingService`/`ErrorReportingService` and `LogCritical` to `SwitchCastDiagnostics`. Fatal unhandled exceptions (`AppDomain.UnhandledException` where `e.IsTerminating` is true) bypass thread-pool asynchronous queues and write JSON incident files synchronously before process exit.
+    - **Proactive UI Hang Watchdog**: Added `UIHangWatchdog` running an independent background timer monitoring WinUI `DispatcherQueue` message loop latency. Dispatches heartbeats every 2s; logs warning incident at 5s unresponsive and critical deadlock incident at 15s.
+    - **Startup Crash Detection**: Added `GetPreviousCrashReports()` to inspect previous sessions. `DashboardViewModel` checks for previous crashes on initialization and displays a dismissible warning InfoBar on the Dashboard with a direct "View Crash Report" action invoking `ErrorReportDialog`.
+  - **Camera Frame Task Observation & Bounded Latest-Frame-Wins Loop**:
+    - Replaced fire-and-forget `_ = _outputRenderer.RenderBitmapAsync(bitmap)` in `PresentationCoordinator.OnCameraFrameArrived`.
+    - Added sequential asynchronous rendering loop with backpressure signaling via `_cameraCaptureService.NotifyFrameCompleted()`.
+    - Dropped/superseded frames are immediately disposed via `bitmap.Dispose()`.
+    - Render exceptions are caught and reported to diagnostics.
+    - Coordinator marks camera source status as `Active` only after the first frame render succeeds.
+  - **PowerPoint Slide State Preservation & Switch Race Elimination**:
+    - Added `UpdateSelectedSource(CaptureSource source)` in `IPresentationStateService` / `PresentationStateService`.
+    - Slide advance/retreat actions in `PresentationCoordinator` synchronize slide index in `SelectedSources` so returning to PowerPoint from Video or Camera restores the exact slide index (e.g. Slide 4).
+    - Camera-to-PowerPoint switch race eliminated: pending camera frames are discarded and `_targetRequestedPresentationSource` is validated before rendering camera bitmaps.
+  - **Video Playback Performance & Stutter Prevention**:
+    - Throttled high-frequency `MediaPlaybackSession.PositionChanged` events in `MediaPresentationService` to at most once per 250ms, eliminating UI message loop starvation caused by 60fps position callbacks.
+  - **Quality Gates & Test Coverage**:
+    - Added `FullStabilityRegressionContractTests.cs` (10 executable contract tests across all 5 requirement domains A-E).
+    - Total test suite expanded to **366 automated tests** (100% pass rate).
+    - Debug x64 and Release x64 builds compile with **0 errors and 0 warnings**.
+- [x] **PowerPoint Source-Switching Hotfix & Production Error Diagnostics System**:
+  - **PowerPoint Threading Hotfix (0x8001010E RPC_E_WRONG_THREAD)**:
+    - **Confirmed Root Cause**: `PresentationStateService.ActiveSource` changes on worker threads triggered `DashboardViewModel.OnPresentationStatePropertyChanged`, which synchronously set `SelectedPresentationSource = _presentationStateService.ActiveSource;`. Because `SelectedPresentationSource` is two-way bound to `ComboBox.SelectedItem` in `DashboardPage.xaml`, WinUI threw COMException `0x8001010E (RPC_E_WRONG_THREAD)`. This escaped out of `SetActiveSource` into `PresentationCoordinator.SwitchPresentationSourceAsync`, setting `Status = Error` and showing `ERROR` on the Floating Dock.
+    - **Remediation**: Wrapped all `SelectedPresentationSource` and `SelectedPreviewSource` updates in `RunOnUIThread(...)` with reentrancy protection (`_isSyncingPresentationSource`). Removed premature return in `SwitchPresentationSourceAsync` so presentation switches proceed reliably.
+  - **Production-Ready Local Diagnostics & Reporting Subsystem**:
+    - Central architecture: `IErrorReportingService`, `ErrorReportingService`, `IDiagnosticRedactionService`, `DiagnosticRedactionService`, `IDiagnosticReportBuilder`, `DiagnosticReportBuilder`.
+    - Structured incident telemetry: `DiagnosticIncident` with unique ID (`SC-YYYYMMDD-XXXXXXXX`), hex HRESULT, safe message, stack trace, timeline, repeat count, OS/app versions.
+    - Privacy-first redaction: Automatic sanitization of Windows usernames (`[USER]`), user profiles (`%USERPROFILE%`), email addresses (`[REDACTED_EMAIL]`), auth tokens, passwords, and API keys (`[REDACTED_SECRET]`).
+    - Local storage: Bounded log storage at `%LOCALAPPDATA%\SwitchCast\Logs` with 10-incident file rotation and 30-day log purging. Zero remote telemetry.
+    - Unhandled exception hooks: Attached to `AppDomain.CurrentDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`, and `App.UnhandledException`.
+    - UI integration: `Views/Dialogs/ErrorReportDialog.xaml` (WinUI 3 ContentDialog with friendly message, badge, collapsible sanitized technical details, Copy Report, Save Report, Report on GitHub, Report to Developer). Audience-facing Presentation Output is isolated and never interrupted by error modals.
+    - Settings integration: Added Category 5 ("Diagnostics & Reports") in `SettingsPage.xaml` and `SettingsViewModel.cs` with incident review, log location, and "Open Logs Folder".
+  - **Automated Regression Suite**: Expanded test suite to **353 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **Critical PowerPoint & Presenter Dock Regression Hotfix (COM Crash, Auto-Open Dock & Broken Slide Controls)**:
+  - **PowerPoint COM Switching Crash Resolution**:
+    - **Confirmed Root Cause**: When transitioning Camera -> PowerPoint, `CameraCaptureService.StopCaptureInternalAsync` invoked `_frameReader.Dispose()` and `_mediaCapture.Dispose()` on the deactivation path outside guarded try/catch blocks; native WinRT/COM shutdown exceptions escaped into `SwitchPresentationSourceAsync`. Simultaneously, if PowerPoint slides had not yet been cached or had missing slide image paths, `PowerPointPresentationService.LoadPresentationAsync` called `UpdateSlideImageAsync` with null/empty paths or attempted background `BitmapImage` creation without dispatcher validation. When `SwitchPresentationSourceAsync` caught the failure, it logged only `error={ex.Message}` (often empty for COMExceptions) without hex HRESULT or stack trace, then rethrew `throw;`, hitting `PresenterDockViewModel.SwitchSourceAsync` which had no try-catch, causing an unhandled task exception breaking in `App.xaml.cs`.
+    - **Remediation**:
+      - Hardened `CameraCaptureService.StopCaptureInternalAsync`: guarded `_frameReader.Dispose()` and `_mediaCapture.Dispose()` with dedicated try/catch blocks logging any disposal exceptions via `SwitchCastDiagnostics.LogException` without breaking transition flow.
+      - Updated `PowerPointPresentationService.LoadPresentationAsync`: added automatic fallback import (`ImportPresentationAsync(source.FilePath)`) if `SlideImagePaths` is empty before going live; strictly guarded `UpdateSlideImageAsync` to verify UI `DispatcherQueue` before attempting `BitmapImage` instantiation.
+      - Added high-fidelity structured diagnostics with hex HRESULT (`0x{ex.HResult:X8}`), managed thread ID, source ID, source type, and stack trace in `PresentationCoordinator.StartPresentationAsync` and `SwitchPresentationSourceAsync`.
+      - Guarded all async commands in `PresenterDockViewModel` (`SwitchSourceAsync`, `NextSourceAsync`, `PreviousSourceAsync`, `PowerPointNextSlideAsync`, `PowerPointPreviousSlideAsync`, `TogglePauseAsync`, `ToggleBlackoutAsync`, `StopPresentationAsync`) with `try / catch` logging via `SwitchCastDiagnostics.LogException` to prevent unhandled exceptions from terminating UI tasks.
+  - **Centralized Automatic Presenter Dock Startup**:
+    - **Confirmed Root Cause**: `_dockService?.ShowDock()` was previously called only in `DashboardViewModel.StartPresentationAsync` after an asynchronous `ConfigureAwait(false)` resumption, causing cross-thread window creation exceptions. Direct coordinator starts, hotkeys, and non-window sources lacked a centralized startup guarantee.
+    - **Remediation**:
+      - Injected `IPresenterDockService` and `IApplicationSettingsService` directly into `PresentationCoordinator`.
+      - Centralized automatic dock startup in `PresentationCoordinator.StartPresentationAsync`: opens the existing Dock instance once when presentation starts for all 6 source types (Window, Display, Image, Video, PowerPoint, Camera) whenever `AutoOpenPresenterDock != false`.
+      - Added `SetDispatcherQueue` to `IPresenterDockService` and `PresenterDockService`, wired from `_mainWindow.DispatcherQueue` in `App.xaml.cs`.
+      - Implemented UI thread dispatch marshaling in `PresenterDockService.ShowDock()`, `CloseDock()`, and `ToggleDock()`, guaranteeing thread-safe window instantiation and activation from any thread.
+      - Preserved user close behavior: source switches do not reopen a manually closed dock; stopping and starting a new presentation reopens the dock.
+  - **Floating Dock PowerPoint Controls & Empty Black Secondary Row Fix**:
+    - **Confirmed Root Cause**:
+      1. In `PresenterDockWindow.xaml.cs`, `ViewModel` was assigned *after* `InitializeComponent()`. When `InitializeComponent()` executed `this.Bindings.Initialize()`, `this.ViewModel` was `null`, so WinUI compiled bindings (`x:Bind`) never attached child listeners to `ViewModel.PropertyChanged`.
+      2. In `PresentationCoordinator.cs`, property changed handler on `PresentationStateService` notified media properties but omitted `IsActiveSourcePowerPoint`, `IsActiveSourceCamera`, and `PowerPointProgressText`.
+      3. Code-behind in `PresenterDockWindow.xaml.cs` listened to `HasSecondaryRow` and resized `_appWindow` to 86 DIPs, but `PowerPointRowGrid.Visibility` remained `Collapsed` because `x:Bind` was disconnected, leaving a black empty gap.
+    - **Remediation**:
+      - Moved `ViewModel` assignment and `ViewModel.SetDispatcherQueue(DispatcherQueue)` before `InitializeComponent()` in `PresenterDockWindow.xaml.cs`, and called `Bindings.Update()` immediately after.
+      - Added direct typed properties `PowerPointRowVisibility` and `VideoPlaybackRowVisibility` to `PresenterDockViewModel` and bound them in `PresenterDockWindow.xaml`.
+      - Updated `PresenterDockWindow.OnViewModelPropertyChanged` to trigger `Bindings.Update()` and dynamic window sizing upon changes to `HasSecondaryRow`, `IsActiveSourcePowerPoint`, `IsActiveSourceVideo`, `PowerPointRowVisibility`, or `VideoPlaybackRowVisibility`.
+      - Raised `IsActiveSourcePowerPoint`, `IsActiveSourceCamera`, `PowerPointProgressText`, and `DirectImageSource` in `PresentationCoordinator` on `ActiveSource` change.
+  - **Automated Regression Suite**:
+    - Added `PowerPointDockRegressionTests.cs` (16 new automated tests), expanding the total test suite to **342 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **Presentation Pipeline Hotfix (First Queued Source Auto-Start & UI State Dispatch Stabilization)**:
+  - **COMException 0x8001010E (RPC_E_WRONG_THREAD) Resolution**:
+    - Created explicit UI dispatcher abstraction: `IUIThreadDispatcher` with `DispatcherQueueAdapter`, `ImmediateUIThreadDispatcher`, and thread-safe registration via `UIThreadDispatcherProvider`.
+    - Established explicit per-window dispatcher ownership: `MainWindow` and `DashboardPage` configure `DashboardViewModel` and `SourcesViewModel`; `PresentationWindow` configures `PresentationViewModel`; `PresenterDockWindow` configures `PresenterDockViewModel`.
+    - Dispatched off-thread `PropertyChanged` notifications from `DashboardViewModel`, `PresentationViewModel`, `PresenterDockViewModel`, and `SourcesViewModel` strictly onto their owning UI threads, preventing worker-thread invocation of WinUI compiled bindings (`x:Bind`) on `TextBlock.Text`, `Visibility`, `Slider.Value`, etc.
+    - Repaired `MediaPresentationService.PlayVideoAsync` to isolate worker-thread `MediaStateChanged` invocations outside the player initialization try/catch block, eliminating false-positive "Failed to play video (0x8001010E)" alerts on the Dashboard when UI subscribers execute off-thread.
+    - Strictly enforced that if `TryEnqueue` fails or the dispatcher is unavailable, actions are dropped or logged rather than executing unsafely on the background worker thread.
+  - **First Queued Source Auto-Start & Authoritative Source Resolution**:
+    - Resolved the presentation startup bug where clicking "Start Presenting" with queued sources opened Presentation Output in standby without taking the first source live.
+    - Implemented `DashboardViewModel.ResolveAuthoritativeStartSource()`: resolves target source with strict precedence (explicit queued selection -> first queued source in `SelectedSources` -> null).
+    - Guarded `SelectedPresentationSource` against spurious `null` pushes from WinUI `ComboBox` when templates or views re-evaluate visibility.
+    - Updated `PresentationCoordinator.StartPresentationAsync`: targets the first queued source atomically when no source parameter is passed and current active source is not already in the presentation queue.
+    - Enforced idempotency on `StartPresentationCommand`: disabled when `IsStarting` is true; transitions safely without duplicate transition storms.
+  - **Automated Regression Suite**: Added `PresentationStartupAndThreadingTests.cs` (16 new tests), expanding the test suite to **326 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **Critical Camera Runtime Hotfix (Camera Starts but Does Not Render / COMException / Stuck STARTING)**:
+  - **Catch-22 Frame Rejection Deadlock Resolved**:
+    - `PresentationCoordinator.OnCameraFrameArrived` previously checked `if (Status != PresentationStatus.Active || !IsActiveSourceCamera)` and discarded all incoming camera frames while `Status` was `Starting`. Because frames were discarded, no frame was ever rendered; because no frame was ever rendered, `Status` never became `Active`.
+    - Fixed `OnCameraFrameArrived` to accept frames during `Starting` and `Active`: `if ((Status != PresentationStatus.Active && Status != PresentationStatus.Starting) || !IsActiveSourceCamera)`.
+    - Defined clear transition rule: when the first camera frame is delivered to the renderer, `Status` transitions from `Starting` to `Active` (LIVE), and the floating dock immediately updates to `LIVE`.
+    - Added an 8-second bounded startup timeout (`ArmCameraStartupTimeout`) using `CancellationTokenSource`: if camera hardware fails or freezes without delivering frames, status transitions to `Error` with user-friendly feedback instead of remaining stuck at `STARTING...`.
+  - **NV12 Pixel Format & COMException Fix**:
+    - In `CameraCaptureService`, `CreateFrameReaderAsync(frameSource, MediaEncodingSubtypes.Bgra8)` is now explicitly requested, instructing Windows Media Foundation's native topology to perform hardware-accelerated color conversion to `Bgra8` directly.
+    - Eliminated invalid `SoftwareBitmap.Convert(rawBitmap, Bgra8, Premultiplied)` calls on planar `BitmapPixelFormat.Nv12` frames (which threw 30 first-chance `COMException` events/sec in `WinRT.Runtime.dll`).
+    - Implemented managed CPU fallbacks (`ConvertNv12ToBgra8`, `ConvertYuy2ToBgra8`) using `CopyToBuffer` and ITU-R BT.601 math, guaranteeing 100% exception-free conversion even if native hardware conversion is unavailable.
+    - Added Direct3D surface fallback: if `SoftwareBitmap` is null on GPU-backed frames, extracts bitmap via `SoftwareBitmap.CreateCopyFromSurfaceAsync(surface, BitmapAlphaMode.Premultiplied)`.
+    - In `Direct3D11PresentationRenderer.RenderBitmapAsync`, ensured format check guards prevent `SoftwareBitmap.Convert` from being invoked on non-BGRA8 formats on the UI thread.
+  - **Duplicate Transition Storm & Idempotency**:
+    - Guarded `StartPresentationAsync`, `SwitchPresentationSourceAsync`, and `ExecuteSourceSwitchAsync`: if the presentation is already `Starting` or `Active` with the requested target source ID, duplicate start requests are ignored as redundant while ensuring the presentation output window remains visible.
+    - Unconditionally stopped camera capture and cancelled pending timeout watchers when switching away to Window, Monitor, Media, or PowerPoint sources.
+  - **Structured Unhandled Exception Diagnostics**:
+    - Wired `UnhandledException` in `App.xaml.cs` to log exact hex HRESULT (`0x{ex.HResult:X8}`), exception type, message, and stack trace via `SwitchCastDiagnostics.LogException`.
+  - **Automated Regression Suite**: Expanded test suite to **310 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **PowerPoint & Camera Runtime Hotfix (Issues A–D Resolved)**:
+  - **Issue A — PowerPoint Slide Counter Synchronization**:
+    - `PresentationCoordinator.PowerPointProgressText` dynamically reads the authoritative current slide index and total slide count from `IPowerPointPresentationService` and `IPowerPointLiveService`.
+    - Wired `_powerPointService.SlideChanged` to update `_presentationStateService.ActiveSource` with the latest `CurrentSlideIndex` on every slide advance (`NextSlideAsync`, `PreviousSlideAsync`, `GoToSlideAsync`).
+    - Fixed `PowerPointLiveService` to maintain a single persistent STA worker thread and poll `SlideShowWindow.View.CurrentShowPosition`, capturing external slide transitions (keyboard, mouse clicks, remote controls) without advancing on intra-slide animations.
+  - **Issue B — PowerPoint Source Persistence**:
+    - Added `ImportedPowerPointPaths` to `UserSettings` to store imported `.pptx` decks persistently across application sessions.
+    - Registered `SourcesViewModel` as `Singleton` in `App.xaml.cs` to prevent destruction of imported collections upon tab navigation.
+    - Rehydrates imported PowerPoint files on startup and refresh; marks non-existent decks as `IsAvailable = false` rather than silently deleting them.
+    - Preserved separation of states: unqueueing removes a deck from the presentation queue while strictly keeping it in the imported source library.
+  - **Issue C — Camera Display & Pipeline Stabilization**:
+    - Eliminated blank output and application freezing by introducing an atomic backpressure gate (`Interlocked.CompareExchange`) in `CameraCaptureService`, preventing queue flooding and UI dispatcher saturation.
+    - Moved pixel format conversion off the UI thread: converted webcam frames (NV12, YUY2) into independent `BitmapPixelFormat.Bgra8` + `BitmapAlphaMode.Premultiplied` `SoftwareBitmap` instances on background threads before passing to `Direct3D11PresentationRenderer`.
+    - Enforced deterministic disposal of `SoftwareBitmap` in `Direct3D11PresentationRenderer.RenderBitmapAsync` and wired backpressure release (`FrameRenderCompleted`).
+    - Handled camera format negotiation (preferred ~720p/1080p @ 30fps) and resource teardown when switching away or stopping.
+  - **Issue D — COM Diagnostics & Threading Corrections**:
+    - Created `SwitchCastDiagnostics` providing structured logging of exception type, exact hex HRESULT (`0x{ex.HResult:X8}`), thread ID, message, and stack trace across all COM and hardware operations.
+    - Resolved `RPC_E_WRONG_THREAD` (0x8001010E) in `PowerPointPresentationService` by dispatching `BitmapImage` creation onto the WinUI UI thread via `DispatcherQueue`.
+    - Resolved `RPC_E_WRONG_THREAD` in `MediaPresentationService.ClearVideoInternal` by executing player pause and source cleanup via `RunOnUIThread`.
+  - **Automated Regression Suite**: Expanded test suite to **307 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **Local Presentation Expansion (Phases P0 - P5 Complete)**:
+  - **P1 — Smart External Display Mode & Configurable Automation**:
+    - Multi-monitor topology discovery via Win32 `MONITORINFOEX` geometry.
+    - Automatic detection and positioning of existing `PresentationWindow` on secondary display without HWND recreation.
+    - Configurable automatic fullscreen (`AutoFullscreenOnExternalDisplay`) and preferred monitor persistence.
+    - Safe recovery to primary display in `Windowed` mode upon external display disconnect.
+  - **P2 — PowerPoint Static Slide Integration (.pptx)**:
+    - First-class `PowerPointSource` model tracking `FilePath`, `SlideCount`, `CurrentSlideIndex`, `SlideImagePaths`.
+    - Local disk MD5-hashed slide cache preventing redundant renders.
+    - `PowerPointComSlideRenderer` export engine with COM lifecycle isolation.
+    - Bidirectional slide navigation (`NextSlideAsync`, `PreviousSlideAsync`, `GoToSlideAsync`) with boundary clamping.
+  - **P3 — PowerPoint Live Slideshow Integration**:
+    - Attended COM automation via `IPowerPointLiveService` / `PowerPointLiveService`.
+    - Enforces windowed slideshow mode (`ppShowTypeWindow = 2`) to ensure PowerPoint never takes over the audience display/projector.
+    - Direct slideshow navigation (`NextAsync`, `PreviousAsync`, `GoToSlideAsync`) for animations and slides.
+  - **P4 — Camera Source Integration (Webcam / USB Capture Devices)**:
+    - `CameraSource` model tracking `DeviceId`, resolution, and `IsInternal` (built-in webcam vs external USB).
+    - Camera discovery and hotplug watching via `ICameraDiscoveryService` / `DeviceInformation.CreateWatcher`.
+    - Native video frame acquisition via `ICameraCaptureService` using `MediaCapture` and `MediaFrameReader`, rendering directly into `IPresentationOutputRenderer.RenderBitmapAsync`.
+    - Privacy compliance: cameras are only activated when selected On Air, with graceful error handling when access is denied or device is busy.
+  - **P5 — Unified Source Queue & Adaptive Presenter Dock Controls**:
+    - Unified 6-source queue: Window, Monitor, Image, Video, PowerPoint, Camera.
+    - Adaptive Floating Presenter Dock: contextual secondary row for PowerPoint slide advance and progress indicator (`Slide X of Y`), maintaining clear separation between queued source switching and slide advance.
+    - Expanded unit test suite to **299 automated unit tests** (100% pass rate). Both Debug and Release builds compile with 0 errors and 0 warnings.
+- [x] **Phase P1 — Smart External Display Mode & Configurable Automation**:
+  - **Multi-Monitor Topology Discovery**: `IExternalDisplayService` and `ExternalDisplayService` automatically analyze physical desktop layout, identifying primary display, extended non-primary displays, and distinguishing clone/mirrored configurations (shared geometry).
+  - **Single Presentation Output Window HWND Preservation**: When an eligible extended TV/projector is detected, automatically moves the existing `PresentationWindow` to the external display's work area bounds without destroying, recreating, or flickering the HWND.
+  - **Configurable Automatic Fullscreen**: Enters borderless fullscreen mode automatically when `AutoFullscreenOnExternalDisplay` is enabled; respects user override when disabled or when presentation output is windowed.
+  - **Projector Disconnect Recovery Policy**: If the assigned external monitor is unplugged or disconnected, recovers the `PresentationWindow` back to the primary monitor in safe `Windowed` mode. Never emergency-fullscreens on the presenter's private laptop monitor.
+  - **Presenter Workspace Isolation**: The `MainWindow` Control Dashboard and `PresenterDockWindow` floating toolbar stay on the presenter's primary workspace, never moving unexpectedly to the audience screen.
+  - **Persistent Settings Integration**: Added `AutoDetectExternalDisplay` (default: true), `AutoFullscreenOnExternalDisplay` (default: true), and `PreferredDisplayDeviceName` (default: null/Auto) in `UserSettings`, with interactive UI controls in `SettingsPage.xaml` under Presenter Controls.
+  - **Automated Regression Suite**: Expanded test suite to **289 automated unit tests** (100% pass rate) with full multi-monitor topology matrix in `ExternalDisplayServiceTests.cs`.
+- [x] **Media Source Activation Behavior Fix (Active + Live & Active Only Activate Presentation Output)**:
+  - **Active + Live for Media**:
+    - When an Image or Video media source is switched live in `ActiveAndLive` mode, SwitchCast starts rendering the image or playing the video and activates the existing `PresentationWindow` (restoring if minimized and bringing to the foreground via `IWindowActivationService.ActivateWindow`).
+    - Does NOT launch external media applications (e.g. VLC or Photos). Reuses existing output window without recreation or recentering, preserving fullscreen/windowed geometry.
+  - **Active Only for Media**:
+    - When an Image or Video media source is navigated to in `ActiveOnly` mode, advances the selection cursor (`SetSelectedSource`), resolves `PresentationWindow`, restores if minimized, and brings it to the foreground.
+    - Crucially preserves On-Air continuity: does NOT change `ActiveSource`, does NOT start media playback, does NOT seek or replace audience-facing frames. If closed, opens in Standby without taking media live.
+  - **Live Only for Media**:
+    - Preserved existing behavior: takes media live without requesting foreground focus or stealing focus from current active applications.
+  - **Window and Monitor Source Semantics Preserved**:
+    - Application window activation (`ActivateSource`) and monitor capture behavior remain completely untouched.
+  - **Floating Dock Focus Handoff**:
+    - Popup dropdown menu (`PresenterDockMenuWindow`) is closed and detached prior to executing the source switch command, preventing dropdown dismissal from reclaiming foreground focus away from the newly activated `PresentationWindow`.
+  - **Native Application Icon Integration**:
+    - Embedded multi-resolution `Assets/SwitchCast.ico` (16, 24, 32, 48, 64, 128, 256) generated from high-resolution `Assets/SwitchCast_1.png`.
+    - Configured project deployment in `SwitchCast.csproj` (`<ApplicationIcon>Assets\SwitchCast.ico</ApplicationIcon>`, `<Content Include="Assets\SwitchCast.ico">`, and `<Content Include="Assets\SwitchCast_1.png">`).
+    - Added automated branding unit tests in `ApplicationBrandingTests.cs` verifying multi-resolution ICO header, resolutions (16, 24, 32, 48, 64, 128, 256), file existence of `SwitchCast.ico` and `SwitchCast_1.png`, and csproj build configurations.
+  - **Automated Regression Tests**:
+    - Expanded test suite to **281 automated unit tests** (100% pass rate).
+- [x] **Dashboard Start/Stop Presenting Dynamic Icon Correction**:
+  - Replaced hardcoded play glyph `&#xE768;` in `DashboardPage.xaml` with compiled binding `{x:Bind ViewModel.PresentationButtonGlyph, Mode=OneWay}`.
+  - Bound glyph dynamically in `DashboardViewModel.cs` to authoritative presentation state: `PresentationButtonGlyph => HasActivePresentation ? "\uE71A" : "\uE768"`.
+  - Notifies on presentation status changes (`Idle`, `Starting`, `Active`, `Paused`, `Blackout`, `Stopping`, `Stopped`), ensuring label ("Start Presenting" / "Stop Presenting") and icon (Play `\uE768` / Stop square `\uE71A`) update in strict synchronization while preserving coral styling, typography, corner radii, and command bindings.
+- [x] **Floating Presenter Dock X Dismissal -> Control Dashboard Activation**:
+  - Clicking the X button on the Floating Presenter Dock (`CloseDockCommand`) now dismisses the dock and restores/activates the existing `MainWindow` Control Dashboard.
+  - Reuses existing `IWindowActivationService` (`ActivateMainWindow()`) to restore `MainWindow` if minimized and bring to foreground, and navigates to Dashboard via `INavigationService.NavigateToDashboard()`.
+  - **Presentation Continuity**: Live presentation, Direct3D 11 capture, video playback, and `PresentationWindow` output remain completely active and untouched when dock is closed.
+  - **Application Exit Safety**: Guarded with `IApplicationLifecycleService.IsShuttingDown` and `IsShutdownApproved` in both `PresenterDockViewModel.CloseDock()` and `App.ActivateMainWindow()`, preventing dashboard reactivation during application shutdown.
+  - **Hotkey Distinction**: Global hotkey `Ctrl+Shift+D` (`ToggleDock`) continues normal toggle semantics without unwanted dashboard focus shifts.
+- [x] **Floating Presenter Dock Stability & Double-Click Maximize Prevention**:
+  - **Confirmed Root Cause**: WinUI 3 `InputNonClientPointerSource` non-client caption regions (`HTCAPTION`) passed `WM_NCLBUTTONDBLCLK` to default window procedure, which interpreted double-clicks as caption double-click maximize commands despite `OverlappedPresenter.IsMaximizable = false`.
+  - **Native Window Subclassing**: Subclassed dock HWND via `comctl32.dll` (`SetWindowSubclass`). Handled `WM_NCLBUTTONDBLCLK` on `HTCAPTION` (returns `IntPtr.Zero`), intercepted `WM_SYSCOMMAND` `SC_MAXIMIZE`, clamped `WM_GETMINMAXINFO` tracking bounds, stripped `WS_MAXIMIZEBOX` and `WS_THICKFRAME` from `GWL_STYLE`, removed `SC_MAXIMIZE` from system menu, and hooked `AppWindow.Changed` auto-restoration.
+  - **Preserved Presentation Fullscreen**: The dock fullscreen button continues toggling fullscreen on `PresentationWindow` without dock maximization or window recreation.
+- [x] **Next/Previous Mixed Source Navigation Fix**:
+  - **Confirmed Root Cause**:
+    1. `CaptureCoordinator.StopPreviewInternalAsync()` called `_presentationStateService.SetActiveSource(null)`, causing `ActiveSource` to drop to null midway through Window -> Media transitions and triggering `DashboardViewModel` to fire a redundant switch that canceled the transition as superseded.
+    2. `PresentationCoordinator.SwitchToNextSourceAsync()` previously filtered by `.Where(s => s.IsAvailable)` instead of the authoritative queue `_presentationStateService.SelectedSources`, causing index divergence from the dock dropdown.
+    3. `ActiveAndLive` mode attempted native HWND window activation on media sources (images/videos), which failed and blocked transition.
+  - **Authoritative Single Ordered Queue**: Both Next and Previous traverse `_presentationStateService.SelectedSources` directly across all source types (Window, Monitor, Image, Video) in exact dropdown order.
+  - **Switching Mode Semantics**: Media sources are taken live directly without window activation in `ActiveAndLive` mode. Paused and blackout states are respected upon video transitions.
+- [x] **Presenter Dock Direct Source Unqueue**:
+  - **Interactive Checkbox Toggle**: Replaced static glyph in `PresenterDockMenuWindow` with an interactive `CheckBox` control with tooltip "Remove from presentation queue".
+  - **Popup Persistence**: Menu stays open upon unqueue, updates item count, shrinks window dimensions, and switches to empty state when queue count reaches 0.
+  - **On-Air Continuity Policy**: Unqueueing an On-Air source removes it from the future navigation queue while preserving active presentation output until the presenter explicitly switches or stops.
+  - **Deterministic Cursor Recalculation**: If the unqueued item was selected, cursor advances to the next queued item (or previous if removing final item; or null if empty).
+  - **UI Synchronization**: Dock dropdown, Dashboard source selector, and Sources tab checkboxes stay synchronized immediately.
+- [x] **Presenter Dock Playback Progress Cross-Thread COMException Permanent Hotfix (0x8001010E)**:
+  - **Confirmed Root Cause**:
+    - Previous attempt retained a `System.Threading.Timer` fallback (`_playbackProgressTimer`) when dynamic reflection or delegate casting failed.
+    - `RunOnUIThread` contained an unsafe fallback: when `TryEnqueue` was unavailable, failed, or threw, it executed `action()` directly on the calling ThreadPool thread.
+    - Firing `OnPropertyChanged(nameof(VideoPositionSeconds))` from the thread pool forced compiled WinUI 3 XAML bindings (`RangeBase.set_Value`) in `PresenterDockWindow` to execute off the owning UI thread, throwing WinRT `COMException` `0x8001010E` (`RPC_E_WRONG_THREAD`).
+  - **Authoritative Single UI-Owned DispatcherQueueTimer**:
+    - Completely eliminated `System.Threading.Timer`, `_playbackProgressTimer`, and `OnFallbackTimerTick`.
+    - Strongly typed `Microsoft.UI.Dispatching.DispatcherQueue` and `Microsoft.UI.Dispatching.DispatcherQueueTimer` in `PresenterDockViewModel`.
+    - `PresenterDockWindow` passes its UI thread `DispatcherQueue` directly to `PresenterDockViewModel.SetDispatcherQueue(DispatcherQueue)`.
+    - A single repeating `DispatcherQueueTimer` (250ms interval) executes exclusively on the UI thread to update `VideoPositionSeconds` and `VideoPositionText`.
+  - **Unsafe Fallback Execution Eliminated**:
+    - Refactored `RunOnUIThread(Action)`: if called off-thread, invokes `dispatcher.TryEnqueue(callback)`. If `TryEnqueue` fails (returns `false`), the update is safely dropped and NEVER executed synchronously on the worker thread.
+  - **Scrubbing & Slider Seek Loop Protection**:
+    - While user is actively dragging the slider (`_isScrubbing = true`), automatic timer updates to `VideoPositionSeconds` are suppressed to prevent slider jitter.
+    - User commit via `CompleteScrubbing` seeks to the clamped target position once.
+  - **Clean Timer & ViewModel Lifecycle**:
+    - `PresenterDockWindow.Closed` unhooks `PropertyChanged` and calls `ViewModel.Dispose()`.
+    - `Dispose()` stops the `DispatcherQueueTimer`, detaches event handlers, unhooks coordinator and service events, and sets `_disposed = true`.
+  - **Automated Unit Tests**:
+    - Expanded test suite to **255 automated tests** (100% pass rate) validating UI dispatcher ownership, timer ticks, scrubbing state, off-thread event marshaling, and TryEnqueue failure safety.
+- [x] **Main Dashboard Source Selector Empty-State UX Fix**:
+  - **Informative Empty State Surface**:
+    - Replaced blank gray selector box with an informative `DropDownButton` and styled Flyout matching the Floating Presenter Dock's empty state.
+    - Displayed "No queued sources", `\uE7F4` icon, descriptive guidance ("Add application windows, displays, images, or videos from the Sources tab."), and a primary coral action button `+ Add Presentation Source`.
+  - **Dashboard "+ Add Source" Button**:
+    - Added a visible compact `+ Add Source` button to the primary presentation control bar that navigates directly to `SourcesPage` via `INavigationService`.
+    - Automatically updates `NavigationView` sidebar selection to highlight the Sources tab.
+  - **Start Presenting Validation & Tooltip**:
+    - Bound `IsEnabled` to `CanStartPresentation` (`false` when 0 sources are queued and presentation is not active).
+    - Added dynamic tooltip: "Add a presentation source first." when empty vs "Start Live Presentation" / "Stop Live Presentation".
+  - **Preview Workspace Text Wrapping Fix**:
+    - Fixed clipping on descriptive text block in `EmptyWorkspacePanel` with `TextWrapping="Wrap"` and `MaxWidth="420"`.
+    - Renamed action button to "Add Presentation Sources" with shared navigation command.
+  - **Automated Unit Tests**:
+    - Expanded test suite to **250 automated tests** (100% pass rate) validating empty state properties, placeholder text, enablement rules, and queue count transitions (0 -> 1 -> 0).
+- [x] **Floating Presenter Dock Finalization**:
+  - **Native Windows Caption Dragging**:
+    - Replaced pointer routing and manual `SendMessage(WM_NCLBUTTONDOWN)` implementation with genuine Windows App SDK `InputNonClientPointerSource` non-client caption regions.
+    - Set the dock surface as `NonClientRegionKind.Caption` while setting interactive controls (buttons, dropdown triggers, sliders) as `NonClientRegionKind.Passthrough`.
+    - Completely resolved sticky dragging / click-to-move anomaly; window drag initiates exclusively while holding left mouse button and terminates instantly on release.
+  - **Permanent Unified Dock Layout**:
+    - Removed compact vs expanded mode switching, obsolete toggle buttons, and legacy settings UI rows.
+    - Baseline width fixed to 680 DIPs single row with standard presenter controls (Live status badge, Previous/Next source navigation, Active source dropdown, Mode selector, Mute, Pause/Resume, Blackout, Stop Presenting, Fullscreen output toggle, More Options menu, Close dock).
+  - **Adaptive Video Playback & Timeline Controls**:
+    - When a video source is On Air, the dock automatically reveals a second video transport row (height adapts from 52 DIPs to 86 DIPs).
+    - Video controls include: Restart video (`00:00`), Seek backward 10s (`\uEB9E`), Play/Pause video (`\uE768`/`\uE769`), Seek forward 10s (`\uEB9D`), duration scrubber slider with smooth pause-during-scrubbing commitment, and live timecode text (`00:00 / 00:00`).
+    - Non-video sources (Window, Display, Image) cleanly hide the video row and shrink dock height to 52 DIPs with dynamic hit-test region recalculation.
+- [x] **Fullscreen Presentation Output (Phase 6.3)**:
+  - **Native AppWindow Fullscreen Presenter**:
+    - Leverages supported Windows App SDK `AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen)` for true borderless fullscreen on the active monitor without custom window recreation hacks.
+    - Transitions smoothly between `PresentationDisplayMode.Windowed` and `PresentationDisplayMode.Fullscreen`.
+  - **Same HWND Preservation & Share Continuity**:
+    - Preserves the EXACT same `PresentationWindow` instance, native Win32 HWND, active capture/media session, and playback state across all fullscreen and windowed mode transitions.
+    - Zero window recreation, zero capture session recreation, and zero audio stream interruption.
+  - **Custom Title Bar & Viewport Geometry**:
+    - Completely collapses and hides custom XAML title bar (`TitleBarRow.Height = 0` / `AppTitleBar.Visibility = Collapsed` / `SetTitleBar(null)`) in fullscreen mode so audience content fills 100% of the viewport with aspect-ratio preservation.
+    - Restores custom title bar height (38px) and default window presenter upon exiting fullscreen.
+  - **Floating Presenter Dock Control Surface**:
+    - Added dedicated fullscreen icon toggle (`\uE740` Enter / `\uE73F` Exit) in Expanded dock mode and inside `PresenterDockMenuWindow` More Options popup.
+    - Dynamic tooltip and state synchronization linked directly to `IPresentationWindowService.DisplayMode`.
+    - Auto-disables toggle button when `PresentationWindow` is closed.
+  - **Fallback Escape Key Recovery**:
+    - Safe `Escape` key handler in `PresentationWindow` to exit fullscreen when output window has keyboard focus, without interfering with system-wide hotkeys.
+  - **Lifecycle Integration & Multi-Monitor**:
+    - Restores previous normal window size, coordinates, and monitor placement when exiting fullscreen.
+    - Stop Presenting and window close events safely reset display mode state to Windowed.
+- [x] **Media Audio Playback & Synchronization (Phase 6.2)**:
+  - **Audible Video Playback**: Fixed silent video playback by removing hardcoded `IsMuted = true` and wiring native `Windows.Media.Playback.MediaPlayer` audio channels to default Windows audio endpoints.
+  - **Single Authoritative Playback Session**: Synchronized single-session media playback governed by `MediaPresentationService` where audio and video seek, pause, resume, and loop as a single atomic stream.
+  - **Mute & Volume Controls**:
+    - Normalized volume range `[0.0, 1.0]` internally with 0%..100% display and two-way slider bindings.
+    - Dashboard Video Controls Bar: Integrated speaker mute toggle button (`\uE74F` / `\uE767`), volume slider, and percentage text indicator.
+    - Floating Presenter Dock: Compact mute button (`\uE74F` / `\uE767`) directly on the single-row dock toolbar (shown only when video is on air) and full volume slider + mute toggle inside the `PresenterDockMenuWindow` More Options popup without expanding dock dimensions.
+  - **Playback Lifecycle & Privacy Integration**:
+    - Video Play: Plays audio in accordance with volume and mute settings.
+    - Video Pause: Pauses audio and video in sync.
+    - Video Resume: Resumes audio and video together.
+    - Video Restart: Resets playback position to 00:00 for both audio and video.
+    - Presentation Blackout: Suspends video rendering and suppresses audio immediately. Restoring blackout resumes prior playback.
+    - Stop Presenting: Safely stops and disposes active media player, unloads resources, closes Presentation Output, and foregrounds Control Dashboard.
+    - Source Switching Safety: Instant audio termination when switching between `Video -> Image`, `Video -> Window`, and `Video -> Video` (no dual audio streams or orphaned background audio).
+  - **Settings Persistence**: Persists `MediaVolume` and `IsMediaMuted` across application restarts using `IApplicationSettingsService`.
+  - **Meeting Audio Guidance**: Documented separation between local playback and conferencing meeting transmission (e.g., Google Meet "Also share system audio").
+- [x] **Complete Media Presentation Integration (Phase 6.1)**:
+  - Full end-to-end presentation pipeline verified across all 4 source types (`WindowSource`, `MonitorSource`, `ImageMediaSource`, `VideoMediaSource`).
+  - **Unified Presentation Queue**: Single authoritative queue managed by `IPresentationStateService` containing both desktop capture sources and file-backed media sources with stable type-safe identities.
+  - **Dashboard Source Picker & Controls**: Target source picker dropdown, queued sources strip, and video playback controls bar (Play/Pause, Restart, Loop toggle, mm:ss timecode) dynamically displayed when video is on air.
+  - **Floating Presenter Dock & Popups**: Seamless integration in both Expanded and Compact dock modes. Source button dynamically binds to `ActiveSourceGlyph` (`\uEB9F` for Image, `\uE714` for Video, `\uE7F4` for Window, `\uE790` for Monitor) and `ActiveSourceTitle`. `PresenterDockMenuWindow` ListView displays correct category labels and glyphs.
+  - **Global Hotkey Navigation**: `NextSource` (`Ctrl+Shift+Right`), `PreviousSource` (`Ctrl+Shift+Left`), and direct index hotkeys (`Ctrl+Shift+1..5`) cycle through mixed queues (Window -> Image -> Video -> Monitor) with zero crashes or race conditions.
+  - **Presentation Coordinator Routing**: `PresentationCoordinator` routes media files cleanly to `MediaPresentationService` without sending file paths to `Windows.Graphics.Capture`.
+  - **Presentation Output Window (Single Stable HWND)**: Mutually exclusive visual layers in `PresentationWindow` (Screen Capture `Image`, Direct Static `Image` with `Uniform` centering, `MediaPlayerElement` bound to `MediaPlayer`, Standby canvas, and topmost Blackout overlay).
+  - **Three Switching Modes with Media**:
+    - `Active + Live`: Takes media live immediately. Window activation gracefully skips file-backed sources without errors or focusing unrelated windows.
+    - `Live Only`: Takes media live without changing application window focus.
+    - `Active Only`: Updates selected queue cursor only without changing On-Air presentation output.
+  - **Transition & Resource Safety**: Stop/unload of obsolete video players and capture sessions during rapid source switching. Stable Presentation HWND preserved across all transitions.
+  - **Fail-Closed & Media Error Handling**: Non-existent, corrupted, or unsupported media files cleanly set error state on presenter dashboard/dock without crashing or interrupting presentation output.
+- [x] **Floating Presenter Dock Native Dragging Hotfix**:
+  - Implemented routed pointer event handlers (`AddHandler` with `handledEventsToo: true`) on `DockCardBorder` in [Views/PresenterDockWindow.xaml.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/PresenterDockWindow.xaml.cs).
+  - Instant native dragging (`ReleaseCapture` + `WM_NCLBUTTONDOWN` / `HTCAPTION`) when pressing on non-interactive surfaces.
+  - Smooth click-versus-drag detection on interactive controls using physical pixel movement threshold (5px / `DragThresholdSquared = 25`).
+- [x] **Global Text Truncation & Dropdown Width Constraints**:
+  - Fixed horizontal expansion and clipping on Dashboard source selectors, Status Strip Active Source, Sources Page list rows, and Floating Presenter Dock active source buttons.
+- [x] **Unified Stop Presenting Workflow & Automatic Dashboard Activation**:
+  - Authoritative Stop sequence in `PresentationCoordinator.StopPresentationAsync()` safely terminates active capture/media, sets status to `Idle`, closes `PresentationWindow`, restores `MainWindow`, and brings Control Dashboard to foreground.
+- [x] **Windows 11 Settings-Style Theme Selector & Appearance Layout (Phase 6)**:
+  - Compact Windows Settings-style theme `ComboBox` with immediate theme application and persistence.
+- [x] **Automated Unit & Regression Test Suite**:
+  - **239 comprehensive automated unit and regression tests** in [SwitchCast.Tests](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/SwitchCast.Tests) with 100% pass rate.

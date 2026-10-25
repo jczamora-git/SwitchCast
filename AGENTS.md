@@ -24,14 +24,19 @@ SwitchCast is a high-performance, privacy-first Windows desktop application for 
 
 Every AI agent operating in this repository MUST comply with these 12 immutable rules:
 
-### Rule 1 — Read Before Writing
+### Rule 1 — Read Before Writing & Fast Startup
 Before implementing any task:
 1. Read this [AGENTS.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/AGENTS.md).
-2. Read the active skills under [.agents/skills/](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/skills/).
-3. Read [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) to understand current progress and blocking items.
-4. Read [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md) to understand the context left by the preceding agent.
-5. Inspect the affected source files and their references.
-6. Never modify code without understanding its responsibilities and potential side effects.
+2. Read [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md) to understand context left by the preceding agent.
+3. Read the slim [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) digest.
+4. Run `git status` and `git rev-parse --short HEAD`, then apply the Freshness Rule:
+   - If `git diff --stat <Verified-after-commit>..HEAD -- . ':!.agents' ':!docs'` is empty, the digest is fresh.
+   - If code commits exist beyond that hash, inspect only their commit titles with `git log <hash>..HEAD --oneline`.
+   - Do NOT read `CHANGELOG.md`, `docs/*`, `docs/archive/*`, or non-matching skills unless the specific task requires them.
+5. Classify the task domain, then read ONLY the matching skill(s) under [.agents/skills/](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/skills/).
+6. **Session-Aware Rule**: In a continuing session or prompt turn, do NOT re-read files already loaded into context unless git indicates they changed or you are about to edit them. Use targeted search or line ranges, not full-file reads, for reference files you will not modify.
+7. Inspect the affected source files and their references.
+8. Never modify code without understanding its responsibilities and potential side effects.
 
 ### Rule 2 — Preserve Working Functionality
 Existing working features must not be broken by unrelated changes.
@@ -76,7 +81,7 @@ Implement ONLY what the current task requests.
 - No opportunistic refactoring of untouched files.
 - No spontaneous UI redesigns or re-theming.
 - No unrequested package upgrades or version bumps.
-- If unrelated bugs or technical debt are discovered, document them in [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) under "Technical Debt" or "Known Issues" instead of fixing them out of scope.
+- If unrelated bugs or technical debt are discovered, document them in [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) under "Known Issues" instead of fixing them out of scope.
 
 ### Rule 8 — Validation Is Mandatory
 After every code change, execute relevant validation:
@@ -90,11 +95,11 @@ Whenever architecture, interfaces, dependencies, or operational state changes:
 - Update the relevant documentation under [docs/](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/).
 - Never allow documentation to state that non-existent features are implemented.
 
-### Rule 10 — Mandatory Handoff
-Every completed task MUST update:
-1. [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md)
-2. [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)
-3. [.agents/CHANGELOG.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/CHANGELOG.md)
+### Rule 10 — Mandatory Handoff & End-of-Task Protocol
+Every completed task MUST perform these three updates:
+1. [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md): **REPLACE** (do not append) content, keeping the file strictly under 120 lines with no per-task history, and update `Verified-after-commit` to the current code HEAD.
+2. [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md): **OVERWRITE** with task details, root causes, fixes, verification evidence, and scope boundaries.
+3. [.agents/CHANGELOG.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/CHANGELOG.md): **PREPEND** one concise entry of at most ~15 lines under `[Unreleased]` (view only the top 30 lines before editing; never read the full file).
 
 ### Rule 11 — No Destructive Commands
 Never execute destructive operations without explicit user instruction:
@@ -118,25 +123,25 @@ Never execute destructive operations without explicit user instruction:
 All agents MUST execute their tasks following this 10-step lifecycle:
 
 ```
-[ STEP 1: Understand ]  --> Read AGENTS.md, PROJECT_STATE.md, HANDOFF.md
+[ STEP 1: Understand & Fast-Check ] --> Read AGENTS.md, HANDOFF.md, slim PROJECT_STATE.md; check git & freshness
         |
-[ STEP 2: Inspect ]     --> Inspect relevant source files, dependencies, build settings
+[ STEP 2: Inspect ]                 --> Inspect relevant source files (use line ranges/search, avoid broad reads)
         |
-[ STEP 3: Classify ]    --> Identify domain (Architect, WinUI, Capture, Security, QA, Release)
+[ STEP 3: Classify ]                --> Identify domain (Architect, WinUI, Capture, Security, QA, Release)
         |
-[ STEP 4: Activate ]    --> Read & follow the corresponding SKILL.md under .agents/skills/
+[ STEP 4: Activate ]                --> Read ONLY matching SKILL.md under .agents/skills/
         |
-[ STEP 5: Plan ]        --> Formulate minimal, non-breaking execution plan
+[ STEP 5: Plan ]                    --> Formulate minimal, non-breaking execution plan
         |
-[ STEP 6: Implement ]   --> Make targeted code changes adhering to Coding Standards
+[ STEP 6: Implement ]               --> Make targeted code changes adhering to Coding Standards
         |
-[ STEP 7: Validate ]    --> Execute compiler checks, analyzers, and tests sequentially
+[ STEP 7: Validate ]                --> Execute compiler checks, analyzers, and tests sequentially
         |
-[ STEP 8: Review ]      --> Check scope adherence, resource disposal, and edge cases
+[ STEP 8: Review ]                  --> Check scope adherence, resource disposal, and edge cases
         |
-[ STEP 9: Document ]    --> Update PROJECT_STATE.md, HANDOFF.md, and CHANGELOG.md
+[ STEP 9: Document ]                --> Overwrite HANDOFF.md, refresh slim PROJECT_STATE.md (<120 lines), prepend CHANGELOG.md (~15 lines)
         |
-[ STEP 10: Report ]     --> Deliver structured summary with verifiable facts & next task
+[ STEP 10: Report ]                 --> Deliver structured summary with verifiable facts & next task
 ```
 
 ---

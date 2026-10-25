@@ -15,10 +15,10 @@ The Release skill oversees reproducible builds, configuration management, target
 
 1. **Reproducible Builds**: Ensure the solution builds deterministically across clean development environments without machine-specific hardcoded paths.
 2. **Packaging Strategy**:
-   - Primary candidate: **MSIX-packaged Windows App SDK desktop application** for modern isolation, identity, and clean uninstallation.
-   - Secondary option: **Self-contained / Unpackaged WinUI 3 desktop executable** for portable / zero-install distribution if required.
+   - **Current Implementation**: **Self-contained / Unpackaged WinUI 3 desktop executable** (`<WindowsPackageType>None</WindowsPackageType>`, `<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>` in `SwitchCast.csproj`).
+   - **Future Option**: MSIX store packaging option (Phase 8).
 3. **Dependency Audits**: Validate that all packages are locked, vulnerabilities are addressed, and license terms are strictly compatible (MIT, Apache 2.0, BSD).
-4. **Version Governance**: Adhere to Semantic Versioning (SemVer `MAJOR.MINOR.PATCH`) coordinated with package manifests.
+4. **Version Governance**: Adhere to Semantic Versioning (SemVer `MAJOR.MINOR.PATCH`) configured directly in `SwitchCast.csproj` (`<Version>`, `<AssemblyVersion>`, `<FileVersion>`, `<InformationalVersion>`).
 
 ---
 
@@ -34,9 +34,9 @@ The Release skill oversees reproducible builds, configuration management, target
 ## 3. Skill Activation Conditions
 
 Activate this skill when:
-- Editing `.csproj`, `Directory.Build.props`, or `Package.appxmanifest` files.
+- Editing `SwitchCast.csproj`, `Directory.Build.props`, or installer scripts.
 - Configuring build configurations (`Debug`, `Release`, `x64`, `ARM64`).
-- Evaluating packaging and installer strategies (MSIX, Inno Setup, WiX).
+- Evaluating packaging and installer strategies (Inno Setup, WiX, MSIX).
 - Preparing milestone release candidate builds.
 
 ---
@@ -45,6 +45,6 @@ Activate this skill when:
 
 - [ ] Target framework alignment verified (`net8.0-windows10.0.19041.0`+).
 - [ ] Release build succeeds with optimization enabled (`<Optimize>true</Optimize>`).
-- [ ] Package manifest metadata (Name, Publisher, Version, Capabilities) accurate.
+- [ ] Application metadata and version properties in `SwitchCast.csproj` accurate.
 - [ ] Zero unvetted dependencies or security advisories.
 - [ ] Distribution package validated on a clean Windows runtime environment.

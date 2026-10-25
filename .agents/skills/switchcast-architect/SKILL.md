@@ -13,7 +13,7 @@ The Architect skill ensures that SwitchCast maintains a clean, decoupled, mainta
 
 ## 1. Core Responsibilities
 
-1. **Maintain Clean Architecture Boundaries**: Ensure strict separation between UI (`SwitchCast.Desktop`), Application Orchestration (`SwitchCast.Application`), Domain Logic (`SwitchCast.Core`), Native Platform Interop (`SwitchCast.Infrastructure.Windows`), and Testing (`SwitchCast.Tests`).
+1. **Maintain Clean Architecture Boundaries**: Ensure strict separation between UI (`Views/`), Presentation logic (`ViewModels/`), Domain Models (`Models/`), Native Platform Interop & Orchestration (`Services/`), and Testing (`SwitchCast.Tests/`) within the unified application project structure.
 2. **Enforce Dependency Inversion**: Higher-level modules (Domain, Application, Presentation) must NEVER depend directly on native Windows interop classes. Platform APIs must sit behind interface abstractions (`ICaptureService`, `IWindowDiscoveryService`, `IMonitorDiscoveryService`, `IHotkeyService`).
 3. **Govern State Ownership**: Enforce single sources of truth for capture sessions, selected sources, and presentation session state. Prevent competing registries or orphaned state.
 4. **Evaluate Dependencies**: Review and approve all proposed NuGet packages or third-party libraries. Reject redundant or heavyweight libraries.

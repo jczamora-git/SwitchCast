@@ -35,8 +35,8 @@ Every agent undertaking a development task in SwitchCast must structure their wo
 ---
 
 ## 5. Implementation Plan
-1. **Step 1**: `[e.g., Define interface in SwitchCast.Core]`
-2. **Step 2**: `[e.g., Implement Win32 window enumeration in SwitchCast.Infrastructure.Windows]`
+1. **Step 1**: `[e.g., Define interface in Services/ or Models/]`
+2. **Step 2**: `[e.g., Implement Win32 window enumeration in Services/Capture/]`
 3. **Step 3**: `[e.g., Wire into DI container and expose to ViewModel]`
 4. **Step 4**: `[e.g., Add unit and mock integration tests]`
 
