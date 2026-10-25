@@ -26,11 +26,82 @@ public sealed partial class SettingsPage : Page
         _reportingService = App.Current.Services.GetRequiredService<IErrorReportingService>();
         _reportBuilder = App.Current.Services.GetRequiredService<IDiagnosticReportBuilder>();
 
-        Loaded += (s, e) => ViewModel.OnPageLoaded();
+        Loaded += (s, e) =>
+        {
+            ViewModel.OnPageLoaded();
+            UpdateAdaptiveLayouts(SettingsContentPanel.ActualWidth);
+        };
         Unloaded += (s, e) => ViewModel.OnPageUnloaded();
     }
 
     public SettingsViewModel ViewModel { get; }
+
+    private void OnContentPanelSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateAdaptiveLayouts(e.NewSize.Width);
+    }
+
+    private void UpdateAdaptiveLayouts(double contentWidth)
+    {
+        if (contentWidth <= 0) return;
+
+        bool isWide = contentWidth >= 780;
+
+        // Adaptive Diagnostic Summary Cards (3-column on wide, 2-column wrapped on narrow)
+        if (DiagSummaryGrid is not null && DiagSummaryCard3 is not null)
+        {
+            if (isWide)
+            {
+                DiagSummaryGrid.RowDefinitions[1].Height = new GridLength(0);
+                Grid.SetRow(DiagSummaryCard3, 0);
+                Grid.SetColumn(DiagSummaryCard3, 2);
+                Grid.SetColumnSpan(DiagSummaryCard3, 1);
+            }
+            else
+            {
+                DiagSummaryGrid.RowDefinitions[1].Height = GridLength.Auto;
+                Grid.SetRow(DiagSummaryCard3, 1);
+                Grid.SetColumn(DiagSummaryCard3, 0);
+                Grid.SetColumnSpan(DiagSummaryCard3, 2);
+            }
+        }
+
+        // Adaptive Hardware Summary Cards (3-column on wide, 2-column wrapped on narrow)
+        if (HardwareSummaryGrid is not null && HardwareSummaryCard3 is not null)
+        {
+            if (isWide)
+            {
+                HardwareSummaryGrid.RowDefinitions[1].Height = new GridLength(0);
+                Grid.SetRow(HardwareSummaryCard3, 0);
+                Grid.SetColumn(HardwareSummaryCard3, 2);
+                Grid.SetColumnSpan(HardwareSummaryCard3, 1);
+            }
+            else
+            {
+                HardwareSummaryGrid.RowDefinitions[1].Height = GridLength.Auto;
+                Grid.SetRow(HardwareSummaryCard3, 1);
+                Grid.SetColumn(HardwareSummaryCard3, 0);
+                Grid.SetColumnSpan(HardwareSummaryCard3, 2);
+            }
+        }
+
+        // Adaptive Performance Monitor Cards (2-column on wide screens >= 840, stacked 1-column on narrow)
+        if (PerfMonitorGrid is not null && PerfRightCol is not null && PerfMonitorCol1 is not null)
+        {
+            if (contentWidth >= 840)
+            {
+                PerfMonitorCol1.Width = new GridLength(1, GridUnitType.Star);
+                Grid.SetRow(PerfRightCol, 0);
+                Grid.SetColumn(PerfRightCol, 1);
+            }
+            else
+            {
+                PerfMonitorCol1.Width = new GridLength(0);
+                Grid.SetRow(PerfRightCol, 1);
+                Grid.SetColumn(PerfRightCol, 0);
+            }
+        }
+    }
 
     private async void OnViewIncidentDetailsClick(object sender, RoutedEventArgs e)
     {

@@ -171,4 +171,151 @@ public class WindowPositioningHelperTests
         Assert.Equal(480, x); // (2560 - 1600) / 2 = 960 / 2 = 480
         Assert.Equal(250, y); // (1400 - 900) / 2 = 500 / 2 = 250
     }
+
+    [Fact]
+    public void Constants_HaveExpectedMinMainWindowDimensions()
+    {
+        Assert.Equal(1380.0, WindowPositioningHelper.MinMainWindowWidthDip);
+        Assert.Equal(760.0, WindowPositioningHelper.MinMainWindowHeightDip);
+    }
+
+    [Theory]
+    [InlineData(1380.0, 1.0, 1380)]
+    [InlineData(760.0, 1.0, 760)]
+    [InlineData(1380.0, 1.25, 1725)]
+    [InlineData(760.0, 1.25, 950)]
+    [InlineData(1380.0, 1.5, 2070)]
+    [InlineData(760.0, 1.5, 1140)]
+    [InlineData(1380.0, 0.0, 1380)] // Non-positive falls back to 1.0
+    public void ScaleDipToPixels_ScalesAndRoundsCorrectly(double dip, double scale, int expectedPixels)
+    {
+        int result = WindowPositioningHelper.ScaleDipToPixels(dip, scale);
+        Assert.Equal(expectedPixels, result);
+    }
+
+    [Fact]
+    public void ClampToWorkArea_WithinBounds_ReturnsOriginalDimensions()
+    {
+        var (w, h) = WindowPositioningHelper.ClampToWorkArea(1380, 760, 1920, 1040);
+        Assert.Equal(1380, w);
+        Assert.Equal(760, h);
+    }
+
+    [Fact]
+    public void ClampToWorkArea_ExceedingBounds_ClampsToWorkArea()
+    {
+        var (w, h) = WindowPositioningHelper.ClampToWorkArea(2070, 1140, 1920, 1040);
+        Assert.Equal(1920, w);
+        Assert.Equal(1040, h);
+    }
+
+    [Fact]
+    public void CalculateEffectiveMinTrackSize_SmallMonitor_ClampsMinTrackSizeToWorkArea()
+    {
+        // 1366x768 monitor with 40px taskbar -> work area 1366x728.
+        // Min size 1380x760 at 100% DPI exceeds the monitor work area.
+        var (minW, minH) = WindowPositioningHelper.CalculateEffectiveMinTrackSize(
+            WindowPositioningHelper.MinMainWindowWidthDip,
+            WindowPositioningHelper.MinMainWindowHeightDip,
+            1.0,
+            1366,
+            728);
+
+        Assert.Equal(1366, minW);
+        Assert.Equal(728, minH);
+    }
+
+    [Fact]
+    public void CalculateStartupSize_SavedSizeSmallerThanMinimum_ClampsUpToMinimum()
+    {
+        // User had saved an old small size like 1000x600 at 100% scale
+        var (w, h) = WindowPositioningHelper.CalculateStartupSize(
+            desiredWidthDip: 1000.0,
+            desiredHeightDip: 600.0,
+            minWidthDip: 1380.0,
+            minHeightDip: 760.0,
+            dpiScale: 1.0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1040);
+
+        Assert.Equal(1380, w);
+        Assert.Equal(760, h);
+    }
+
+    [Fact]
+    public void CalculateStartupSize_SavedSizeLargerThanMinimum_PreservesLargerSize()
+    {
+        var (w, h) = WindowPositioningHelper.CalculateStartupSize(
+            desiredWidthDip: 1600.0,
+            desiredHeightDip: 900.0,
+            minWidthDip: 1380.0,
+            minHeightDip: 760.0,
+            dpiScale: 1.0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1040);
+
+        Assert.Equal(1600, w);
+        Assert.Equal(900, h);
+    }
+
+    [Fact]
+    public void CalculateStartupBounds_WithoutSavedCoordinates_CentersInWorkArea()
+    {
+        var (x, y, w, h) = WindowPositioningHelper.CalculateStartupBounds(
+            workAreaLeft: 0,
+            workAreaTop: 0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1040,
+            width: 1380,
+            height: 760,
+            savedX: null,
+            savedY: null);
+
+        Assert.Equal((1920 - 1380) / 2, x); // 270
+        Assert.Equal((1040 - 760) / 2, y);  // 140
+        Assert.Equal(1380, w);
+        Assert.Equal(760, h);
+    }
+
+    [Fact]
+    public void CalculateStartupBounds_WithSavedCoordinates_ClampsWithinWorkArea()
+    {
+        // Saved position is partially off the bottom-right of a 1920x1040 work area
+        var (x, y, w, h) = WindowPositioningHelper.CalculateStartupBounds(
+            workAreaLeft: 0,
+            workAreaTop: 0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1040,
+            width: 1380,
+            height: 760,
+            savedX: 1800,
+            savedY: 900);
+
+        // Max valid X is 1920 - 1380 = 540
+        // Max valid Y is 1040 - 760 = 280
+        Assert.Equal(540, x);
+        Assert.Equal(280, y);
+        Assert.Equal(1380, w);
+        Assert.Equal(760, h);
+    }
+
+    [Fact]
+    public void CalculateStartupBounds_NegativeSecondaryMonitor_ClampsCorrectly()
+    {
+        // Secondary monitor: Left = -1920, Top = 0, Width = 1920, Height = 1080
+        var (x, y, w, h) = WindowPositioningHelper.CalculateStartupBounds(
+            workAreaLeft: -1920,
+            workAreaTop: 0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1080,
+            width: 1380,
+            height: 760,
+            savedX: -2000, // Too far left
+            savedY: -50);  // Too far top
+
+        Assert.Equal(-1920, x);
+        Assert.Equal(0, y);
+        Assert.Equal(1380, w);
+        Assert.Equal(760, h);
+    }
 }

@@ -345,14 +345,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _dockService?.ToggleDock();
     }
 
-    /// <summary>
-    /// Restores all minimized presenter windows (SwitchDeck, Drawing Tools, Music &amp; Playlists).
-    /// </summary>
-    [RelayCommand]
-    public void RestorePresenterWorkspace()
-    {
-        _presenterWindowCoordinator?.RestoreAll();
-    }
 
     /// <summary>
     /// Minimizes all floating presenter windows at once.

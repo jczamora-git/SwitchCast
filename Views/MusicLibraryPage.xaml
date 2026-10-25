@@ -10,7 +10,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid HorizontalAlignment="Stretch">
-            <StackPanel Spacing="16" Padding="28,20,28,28" MaxWidth="1160" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="16" Padding="28,20,28,28" MaxWidth="1400" HorizontalAlignment="Stretch">
 
                 <!-- Header & Actions -->
                 <Grid>
@@ -119,6 +119,7 @@
                                       ItemsSource="{x:Bind ViewModel.Playlists, Mode=OneWay}"
                                       SelectedItem="{x:Bind ViewModel.SelectedPlaylist, Mode=TwoWay}"
                                       SelectionMode="Single"
+                                      MinHeight="200"
                                       ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="music:MusicPlaylist">
@@ -130,7 +131,8 @@
                                                            FontWeight="SemiBold"
                                                            Foreground="{ThemeResource AppTextPrimaryBrush}"
                                                            TextTrimming="CharacterEllipsis"
-                                                           MaxLines="1" />
+                                                           MaxLines="1"
+                                                           ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" />
                                                 <TextBlock Text="{x:Bind TrackCountText, Mode=OneWay}"
                                                            FontSize="10"
                                                            Foreground="{ThemeResource AppTextSecondaryBrush}" />
@@ -140,12 +142,15 @@
                                 </ListView.ItemTemplate>
                             </ListView>
 
-                            <!-- Bottom Quick Action -->
+                            <!-- Bottom Quick Action (Anchored Consistently) -->
                             <Button Grid.Row="2"
                                     Command="{x:Bind ViewModel.CreatePlaylistCommand}"
                                     Style="{StaticResource SubtleButtonStyle}"
                                     HorizontalAlignment="Stretch"
-                                    Padding="8,6">
+                                    BorderBrush="{ThemeResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8,7">
                                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                     <FontIcon Glyph="&#xE710;" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" />
                                     <TextBlock Text="Add Playlist" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" FontWeight="SemiBold" />
@@ -162,20 +167,31 @@
                             CornerRadius="8"
                             Padding="16">
                         <Grid RowDefinitions="Auto,*" RowSpacing="12">
-                            <!-- Playlist Header Strip -->
+                            <!-- Playlist Header Strip: Title + Badge (Left, trimmed) and Actions (Right, Auto) -->
                             <Grid Grid.Row="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedPlaylist.Name, Mode=OneWay, FallbackValue='No Playlist Selected'}"
+                                <Grid Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{x:Bind ViewModel.SelectedPlaylist.Name, Mode=OneWay, FallbackValue='No Playlist Selected'}"
                                                    FontSize="16"
                                                    FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                        <Border Visibility="{x:Bind ViewModel.ActivePlaylistBadgeVisibility, Mode=OneWay}"
+                                                   Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="1"
+                                                   MaxWidth="450"
+                                                   ToolTipService.ToolTip="{x:Bind ViewModel.SelectedPlaylist.Name, Mode=OneWay}"
+                                                   VerticalAlignment="Center" />
+                                        <Border Grid.Column="1"
+                                                Visibility="{x:Bind ViewModel.ActivePlaylistBadgeVisibility, Mode=OneWay}"
                                                 Background="#2634D399"
                                                 BorderBrush="#4D34D399"
                                                 BorderThickness="1"
@@ -184,11 +200,13 @@
                                                 VerticalAlignment="Center">
                                             <TextBlock Text="ON AIR PLAYLIST" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" />
                                         </Border>
-                                    </StackPanel>
-                                    <TextBlock Text="{x:Bind ViewModel.SelectedPlaylistTracksCountText, Mode=OneWay, FallbackValue='0 tracks'}"
+                                    </Grid>
+                                    <TextBlock Grid.Row="1"
+                                               Text="{x:Bind ViewModel.SelectedPlaylistTracksCountText, Mode=OneWay, FallbackValue='0 tracks'}"
                                                FontSize="11"
-                                               Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                </StackPanel>
+                                               Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                               Margin="0,2,0,0" />
+                                </Grid>
 
                                 <!-- Playlist Actions -->
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -262,44 +280,49 @@
                                           ScrollViewer.VerticalScrollBarVisibility="Auto">
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="music:MusicTrack">
-                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto"
+                                            <Grid ColumnDefinitions="32,20,*,Auto,56,92"
                                                   ColumnSpacing="8"
                                                   Padding="4,6">
-                                                <!-- Play Button -->
+                                                <!-- Play Button (fixed 32px) -->
                                                 <Button Grid.Column="0"
                                                         Click="OnPlayTrackClick"
                                                         Tag="{x:Bind}"
                                                         Style="{StaticResource SubtleButtonStyle}"
-                                                        Padding="4,2"
+                                                        Width="30" Height="28"
+                                                        Padding="0"
+                                                        HorizontalContentAlignment="Center"
+                                                        VerticalContentAlignment="Center"
                                                         ToolTipService.ToolTip="Play this track">
                                                     <FontIcon Glyph="&#xE768;" FontSize="11" Foreground="{ThemeResource AppAccentBrush}" />
                                                 </Button>
 
-                                                <!-- Playing Indicator -->
+                                                <!-- Playing Indicator (fixed 20px) -->
                                                 <FontIcon Grid.Column="1"
                                                           Glyph="&#xE767;"
                                                           FontSize="12"
                                                           Foreground="#34D399"
+                                                          HorizontalAlignment="Center"
                                                           VerticalAlignment="Center"
                                                           Visibility="{x:Bind PlayingIndicatorVisibility, Mode=OneWay}"
                                                           ToolTipService.ToolTip="Currently Playing" />
 
-                                                <!-- Title and Artist with Full Path ToolTip -->
+                                                <!-- Title and Artist with Tooltips (Flexible Column *) -->
                                                 <StackPanel Grid.Column="2"
                                                             VerticalAlignment="Center"
-                                                            Spacing="1"
-                                                            ToolTipService.ToolTip="{x:Bind FilePath, Mode=OneWay}">
+                                                            Spacing="1">
                                                     <TextBlock Text="{x:Bind Title, Mode=OneWay}"
                                                                FontSize="12"
                                                                FontWeight="SemiBold"
                                                                Foreground="{ThemeResource AppTextPrimaryBrush}"
                                                                TextTrimming="CharacterEllipsis"
-                                                               MaxLines="1" />
+                                                               MaxLines="1"
+                                                               ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
                                                     <TextBlock Text="{x:Bind Artist, Mode=OneWay, FallbackValue='Local Audio'}"
                                                                FontSize="10"
                                                                Foreground="{ThemeResource AppTextSecondaryBrush}"
                                                                TextTrimming="CharacterEllipsis"
-                                                               MaxLines="1" />
+                                                               MaxLines="1"
+                                                               ToolTipService.ToolTip="{x:Bind Artist, Mode=OneWay}" />
                                                 </StackPanel>
 
                                                 <!-- Missing Indicator -->
@@ -312,34 +335,35 @@
                                                     <TextBlock Text="Missing File" FontSize="9" Foreground="#FFFF6B6B" />
                                                 </Border>
 
-                                                <!-- Duration -->
+                                                <!-- Duration (fixed 56px) -->
                                                 <TextBlock Grid.Column="4"
-                                                            Text="{x:Bind FormattedDuration, Mode=OneWay}"
-                                                            FontSize="11"
-                                                            FontFamily="Consolas"
-                                                            Foreground="{ThemeResource AppTextTertiaryBrush}"
-                                                            VerticalAlignment="Center" />
+                                                           Text="{x:Bind FormattedDuration, Mode=OneWay}"
+                                                           FontSize="11"
+                                                           FontFamily="Consolas"
+                                                           Foreground="{ThemeResource AppTextTertiaryBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           VerticalAlignment="Center" />
 
-                                                <!-- Reorder & Remove Actions -->
-                                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                                <!-- Reorder & Remove Actions (fixed 92px) -->
+                                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
                                                     <Button Click="OnMoveTrackUpClick"
                                                             Tag="{x:Bind}"
                                                             Style="{StaticResource SubtleButtonStyle}"
-                                                            Padding="4,3"
+                                                            Width="28" Height="28" Padding="0"
                                                             ToolTipService.ToolTip="Move track up">
                                                         <FontIcon Glyph="&#xE74A;" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                                                     </Button>
                                                     <Button Click="OnMoveTrackDownClick"
                                                             Tag="{x:Bind}"
                                                             Style="{StaticResource SubtleButtonStyle}"
-                                                            Padding="4,3"
+                                                            Width="28" Height="28" Padding="0"
                                                             ToolTipService.ToolTip="Move track down">
                                                         <FontIcon Glyph="&#xE74B;" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                                                     </Button>
                                                     <Button Click="OnRemoveTrackClick"
                                                             Tag="{x:Bind}"
                                                             Style="{StaticResource SubtleButtonStyle}"
-                                                            Padding="4,3"
+                                                            Width="28" Height="28" Padding="0"
                                                             ToolTipService.ToolTip="Remove track from playlist">
                                                         <FontIcon Glyph="&#xE74D;" FontSize="10" Foreground="#FF6B6B" />
                                                     </Button>
@@ -353,18 +377,18 @@
                     </Border>
                 </Grid>
 
-                <!-- Bottom Now Playing Strip -->
+                <!-- Bottom Now Playing Strip: Clear Zones for Info, Transport, Volume, and Full-Width Seek -->
                 <Border Background="{ThemeResource AppSurfaceElevatedBrush}"
                         BorderBrush="{ThemeResource AppBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="16,12">
-                    <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
-                        <!-- Upper Strip: Track Info, Seek Slider, Volume -->
+                    <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+                        <!-- Upper Strip: Zone 1 (Info), Zone 2 (Transport), Zone 3 (Volume) -->
                         <Grid Grid.Row="0" ColumnDefinitions="260,*,220" ColumnSpacing="16">
-                            <!-- Track Info -->
+                            <!-- Zone 1: Track Info (Left) -->
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <FontIcon Glyph="&#xE8D6;" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
                                     <TextBlock Text="{x:Bind ViewModel.CurrentTrackTitle, Mode=OneWay}"
                                                FontSize="12"
@@ -377,110 +401,115 @@
                                 <TextBlock Text="{x:Bind ViewModel.CurrentTrackArtist, Mode=OneWay}"
                                            FontSize="10"
                                            Foreground="{ThemeResource AppTextSecondaryBrush}"
-                                           Margin="19,0,0,0"
+                                           Margin="21,0,0,0"
                                            TextTrimming="CharacterEllipsis"
-                                           MaxLines="1" />
+                                           MaxLines="1"
+                                           ToolTipService.ToolTip="{x:Bind ViewModel.CurrentTrackArtist, Mode=OneWay}" />
                             </StackPanel>
 
-                            <!-- Seek Slider & Position Text -->
-                            <Grid Grid.Column="1" VerticalAlignment="Center" RowDefinitions="Auto,Auto">
-                                <Slider Grid.Row="0"
-                                        Minimum="0"
-                                        Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
-                                        Value="{x:Bind ViewModel.PositionSeconds, Mode=TwoWay}"
-                                        StepFrequency="1"
-                                        Padding="0"
-                                        Margin="0"
-                                        PointerPressed="OnSeekSliderPointerPressed"
-                                        PointerCaptureLost="OnSeekSliderPointerCaptureLost" />
-                                <TextBlock Grid.Row="1"
-                                           Text="{x:Bind ViewModel.PositionText, Mode=OneWay}"
-                                           FontSize="10"
-                                           FontFamily="Consolas"
-                                           Foreground="{ThemeResource AppTextTertiaryBrush}"
-                                           HorizontalAlignment="Right" />
-                            </Grid>
+                            <!-- Zone 2: Transport Controls (Center) -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                                <!-- Shuffle -->
+                                <Button Command="{x:Bind ViewModel.ToggleShuffleCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.ShuffleTooltip, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE8B1;" FontSize="12"
+                                              Opacity="{x:Bind ViewModel.ShuffleOpacity, Mode=OneWay}"
+                                              Foreground="{ThemeResource AppAccentBrush}" />
+                                </Button>
 
-                            <!-- Volume & Mute -->
-                            <Grid Grid.Column="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
-                                <Slider Grid.Column="0"
+                                <!-- Previous -->
+                                <Button Command="{x:Bind ViewModel.PreviousTrackCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="Previous Track">
+                                    <FontIcon Glyph="&#xE76B;" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                </Button>
+
+                                <!-- Play / Pause -->
+                                <Button Command="{x:Bind ViewModel.TogglePlayPauseCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="38" Height="34" Padding="0"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.PlayPauseTooltip, Mode=OneWay}">
+                                    <FontIcon Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" FontSize="15" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Button>
+
+                                <!-- Stop -->
+                                <Button Command="{x:Bind ViewModel.StopCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="Stop Playback">
+                                    <FontIcon Glyph="&#xE71A;" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                </Button>
+
+                                <!-- Next -->
+                                <Button Command="{x:Bind ViewModel.NextTrackCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="Next Track">
+                                    <FontIcon Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                                </Button>
+
+                                <!-- Repeat -->
+                                <Button Command="{x:Bind ViewModel.CycleRepeatModeCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.RepeatTooltip, Mode=OneWay}">
+                                    <FontIcon Glyph="{x:Bind ViewModel.RepeatGlyph, Mode=OneWay}" FontSize="12"
+                                              Opacity="{x:Bind ViewModel.RepeatOpacity, Mode=OneWay}"
+                                              Foreground="{ThemeResource AppAccentBrush}" />
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Zone 3: Volume & Mute (Right) -->
+                            <Grid Grid.Column="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                                <Button Grid.Column="0"
+                                        Command="{x:Bind ViewModel.ToggleMuteCommand}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Width="30" Height="30" Padding="0"
+                                        ToolTipService.ToolTip="{x:Bind ViewModel.MuteTooltip, Mode=OneWay}"
+                                        VerticalAlignment="Center">
+                                    <FontIcon Glyph="{x:Bind ViewModel.MuteGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource AppAccentBrush}" />
+                                </Button>
+                                <Slider Grid.Column="1"
                                         Minimum="0"
                                         Maximum="100"
                                         Value="{x:Bind ViewModel.Volume, Mode=TwoWay}"
                                         StepFrequency="1"
                                         Padding="0"
-                                        Margin="0" />
-                                <TextBlock Grid.Column="1"
+                                        Margin="0"
+                                        VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2"
                                            Text="{x:Bind ViewModel.VolumePercentText, Mode=OneWay}"
                                            FontSize="10"
                                            FontFamily="Consolas"
                                            Foreground="{ThemeResource AppTextTertiaryBrush}"
-                                           VerticalAlignment="Center" />
-                                <Button Grid.Column="2"
-                                        Command="{x:Bind ViewModel.ToggleMuteCommand}"
-                                        Style="{StaticResource SubtleButtonStyle}"
-                                        Padding="6,4"
-                                        ToolTipService.ToolTip="{x:Bind ViewModel.MuteTooltip, Mode=OneWay}"
-                                        VerticalAlignment="Center">
-                                    <FontIcon Glyph="{x:Bind ViewModel.MuteGlyph, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource AppAccentBrush}" />
-                                </Button>
+                                           VerticalAlignment="Center"
+                                           Width="36"
+                                           TextAlignment="Right" />
                             </Grid>
                         </Grid>
 
-                        <!-- Lower Strip: Transport Controls -->
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-                            <!-- Shuffle -->
-                            <Button Command="{x:Bind ViewModel.ToggleShuffleCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="8,4"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.ShuffleTooltip, Mode=OneWay}">
-                                <FontIcon Glyph="&#xE8B1;" FontSize="12"
-                                          Opacity="{x:Bind ViewModel.ShuffleOpacity, Mode=OneWay}"
-                                          Foreground="{ThemeResource AppAccentBrush}" />
-                            </Button>
-
-                            <!-- Previous -->
-                            <Button Command="{x:Bind ViewModel.PreviousTrackCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="8,4"
-                                    ToolTipService.ToolTip="Previous Track">
-                                <FontIcon Glyph="&#xE76B;" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                            </Button>
-
-                            <!-- Play / Pause -->
-                            <Button Command="{x:Bind ViewModel.TogglePlayPauseCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="10,4"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.PlayPauseTooltip, Mode=OneWay}">
-                                <FontIcon Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" FontSize="15" Foreground="{ThemeResource AppAccentBrush}" />
-                            </Button>
-
-                            <!-- Stop -->
-                            <Button Command="{x:Bind ViewModel.StopCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="8,4"
-                                    ToolTipService.ToolTip="Stop Playback">
-                                <FontIcon Glyph="&#xE71A;" FontSize="12" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                            </Button>
-
-                            <!-- Next -->
-                            <Button Command="{x:Bind ViewModel.NextTrackCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="8,4"
-                                    ToolTipService.ToolTip="Next Track">
-                                <FontIcon Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                            </Button>
-
-                            <!-- Repeat -->
-                            <Button Command="{x:Bind ViewModel.CycleRepeatModeCommand}"
-                                    Style="{StaticResource SubtleButtonStyle}"
-                                    Padding="8,4"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.RepeatTooltip, Mode=OneWay}">
-                                <FontIcon Glyph="{x:Bind ViewModel.RepeatGlyph, Mode=OneWay}" FontSize="12"
-                                          Opacity="{x:Bind ViewModel.RepeatOpacity, Mode=OneWay}"
-                                          Foreground="{ThemeResource AppAccentBrush}" />
-                            </Button>
-                        </StackPanel>
+                        <!-- Bottom Row: Full-Width Seek Bar with Time Label -->
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Slider Grid.Column="0"
+                                    Minimum="0"
+                                    Maximum="{x:Bind ViewModel.DurationSeconds, Mode=OneWay}"
+                                    Value="{x:Bind ViewModel.PositionSeconds, Mode=TwoWay}"
+                                    StepFrequency="1"
+                                    Padding="0"
+                                    Margin="0"
+                                    VerticalAlignment="Center"
+                                    PointerPressed="OnSeekSliderPointerPressed"
+                                    PointerCaptureLost="OnSeekSliderPointerCaptureLost" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind ViewModel.PositionText, Mode=OneWay}"
+                                       FontSize="10"
+                                       FontFamily="Consolas"
+                                       Foreground="{ThemeResource AppTextTertiaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
                     </Grid>
                 </Border>
 

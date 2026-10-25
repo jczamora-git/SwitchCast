@@ -7,6 +7,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — MainWindow Sizing, Dashboard Cleanup & Page Layouts] - 2026-10-26
+
+### Fixed (fix / ui / mainwindow / sizing / layout)
+- **MainWindow Safe Minimum & Startup Sizing (`Services/WindowPositioningHelper.cs`, `MainWindow.xaml.cs`)**:
+  - Enforced safe minimum and default window size of 1380 x 760 DIPs (`MinMainWindowWidthDip = 1380.0;`, `MinMainWindowHeightDip = 760.0;`).
+  - Added pure mathematical helpers in `WindowPositioningHelper`: `ScaleDipToPixels`, `ClampToWorkArea`, `CalculateClampedDimensions`, `CalculateEffectiveMinTrackSize`, `CalculateStartupSize`, and `CalculateStartupBounds`.
+  - Added native `WM_GETMINMAXINFO` handling in `MainWindow.xaml.cs` to set `ptMinTrackSize` dynamically scaled by DPI and clamped to monitor work area bounds.
+  - Added `WM_DPICHANGED` and `WM_DISPLAYCHANGE` handling with `EnsureValidPlacementAfterDpiOrDisplayChange(hWnd)` to reposition and resize the window within the active monitor work area (preserving maximized state).
+  - Updated `ApplyStartupWindowPlacement` to center or clamp saved coordinates.
+- **Dashboard Presentation Header Cleanup (`Views/DashboardPage.xaml`, `ViewModels/DashboardViewModel.cs`)**:
+  - Removed redundant "Restore Presenter Tools" button from `Views/DashboardPage.xaml`.
+  - Removed unused `RestorePresenterWorkspace()` relay command from `ViewModels/DashboardViewModel.cs` while preserving coordinator `RestoreAll()`.
+- **Music & Playlists Page Layout Rebuild (`Views/MusicLibraryPage.xaml`)**:
+  - Rebuilt playlist header strip with constrained title (`MaxWidth="450"` + `TextTrimming="CharacterEllipsis"` + tooltip) and ON AIR badge, preventing collision with action buttons.
+  - Rebuilt track row template with explicit column definitions (`32, 20, *, Auto, 56, 92`), tooltips for title/artist, fixed duration, and fixed action buttons.
+  - Rebuilt bottom now-playing strip into 3 clear zones: Track Info (`260`), Transport (`*`), and Volume (`220`) on top row, and full-width seek slider with time label on bottom row.
+  - Anchored "Add Playlist" button consistently at the bottom of the playlist pane.
+- **Settings Page Responsive Layout & Text Wrapping (`Views/SettingsPage.xaml`, `Views/SettingsPage.xaml.cs`)**:
+  - Added adaptive layout updates on content panel resize (`OnContentPanelSizeChanged`, `UpdateAdaptiveLayouts`).
+  - Diagnostics (Category 5): summary cards use responsive 2-row grid (`DiagSummaryGrid`, `DiagSummaryCard3`); action buttons use non-clipping Grid; incident cards place badges without pushing actions, and actions (View Report, Copy) sit in Column 1 without overlapping text.
+  - Hardware Capabilities Summary (Category 6): responsive grid (`HardwareSummaryGrid`, `HardwareSummaryCard3`) with text wrapping.
+  - Live Performance Monitor: updated `PerfLeftCol` and `PerfRightCol` cards with `TextWrapping="Wrap"`, `LiveActiveBackendText` trimming and tooltip, and dynamic single-column fallback below 840 DIPs.
+
+### Added (test / ui / sizing)
+- **Unit Tests for MainWindow Sizing (`SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`)**:
+  - Added unit tests for minimum MainWindow dimensions (1380 x 760 DIPs).
+  - Added tests for `ScaleDipToPixels` across 100%, 125%, 150%, and fallback scales.
+  - Added tests for `ClampToWorkArea` within and exceeding monitor work area.
+  - Added tests for `CalculateEffectiveMinTrackSize` on small monitor work areas (e.g. 1366x768).
+  - Added tests for `CalculateStartupSize` clamping up saved small sizes and preserving larger sizes.
+  - Added tests for `CalculateStartupBounds` with centering and coordinate clamping for negative/offset monitors.
+  - 575 total automated tests passing 100%.
+
 ## [Unreleased — SwitchDeck Width & Music Window Size Pass] - 2026-10-25
 
 ### Fixed (fix / ui / presenter / dock / music)

@@ -7,13 +7,35 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.4
-- **Overall Status**: **Built, Packaged & Verified v1.5.4 (UI Pass: SwitchDeck Width & Music Window Size: Standard SwitchDeck width increased to 1080 DIPs to accommodate Presentation, Tools, and Navigation all expanded simultaneously without clipping Close (X); responsive ellipsis text-trimming; dynamic toolbar measurement fallback; dock-centered reveal trigger alignment; Music Player locked to single fixed 360x420 DIPs window across both Now Playing and Playlists views with scrollable playlist queue; 559 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T21:05:00+08:00 (UTC+8)
+- **Current Version**: v1.5.5
+- **Overall Status**: **Built, Packaged & Verified v1.5.5 (MainWindow Safe Minimum Size & Layout Fix Pass: Enforced safe minimum and default window size of 1380 x 760 DIPs clamped to monitor work area with native WM_GETMINMAXINFO ptMinTrackSize and WM_DPICHANGED/WM_DISPLAYCHANGE handling; removed redundant "Restore Presenter Tools" button from Dashboard Presentation header; rebuilt Music & Playlists page layout with constrained header, aligned track rows, 3-zone now-playing bar, and anchored Add Playlist button; fixed Settings page layout with adaptive wrapping across Diagnostics, Hardware, and Performance monitor cards; 575 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-26T01:10:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
+
+- [x] **SwitchCast Main Window Sizing, Dashboard Cleanup, Music & Playlists and Settings Layout Fix Pass (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **A. MainWindow Safe Minimum & Startup Sizing (1380 x 760 DIPs)**:
+    - Enforced safe minimum and default window dimensions of 1380 x 760 DIPs (`MinMainWindowWidthDip = 1380.0`, `MinMainWindowHeightDip = 760.0`).
+    - Added pure mathematical helpers in `WindowPositioningHelper`: `ScaleDipToPixels`, `ClampToWorkArea`, `CalculateClampedDimensions`, `CalculateEffectiveMinTrackSize`, `CalculateStartupSize`, and `CalculateStartupBounds`.
+    - Integrated native `WM_GETMINMAXINFO` handling in `MainWindow.xaml.cs` to set `ptMinTrackSize` dynamically scaled by DPI and clamped to monitor work area bounds so the user can never resize the window into an unreadable or clipped state.
+    - Added responsive display and DPI change handling (`WM_DPICHANGED`, `WM_DISPLAYCHANGE`) to reposition/resize the window within the active work area while preserving maximized state.
+    - Updated `ApplyStartupWindowPlacement` to center or clamp saved coordinates to visible monitor work areas.
+  - **B. Dashboard Presentation Header Cleanup**:
+    - Removed redundant "Restore Presenter Tools" button from `Views/DashboardPage.xaml`.
+    - Removed unused `RestorePresenterWorkspace()` command from `ViewModels/DashboardViewModel.cs` while preserving the coordinator's underlying `RestoreAll()` method for presenter workspace orchestration.
+  - **C. Music & Playlists Page Layout Rebuild**:
+    - Rebuilt playlist header strip with constrained title (`MaxWidth="450"` + `TextTrimming="CharacterEllipsis"` + tooltip) and ON AIR badge, preventing collision with action buttons.
+    - Rebuilt track row template with explicit column definitions (`32, 20, *, Auto, 56, 92`), tooltips for title/artist, fixed duration, and fixed action buttons.
+    - Rebuilt bottom now-playing strip into 3 clear zones (Zone 1: Track Info `260`, Zone 2: Transport `*`, Zone 3: Volume `220`) on top row, and full-width seek bar with time label on bottom row.
+    - Anchored "Add Playlist" button consistently at the bottom of the playlist pane.
+  - **D. Settings Page Responsive Layout & Text Wrapping**:
+    - Added adaptive resize handling (`OnContentPanelSizeChanged`, `UpdateAdaptiveLayouts`) in `SettingsPage.xaml.cs`.
+    - Diagnostics (Category 5): updated summary cards with wrapping/tooltips and adaptive 2-row grid (`DiagSummaryGrid`, `DiagSummaryCard3`); replaced horizontal StackPanel with non-clipping action button Grid; updated incident cards so badges do not push actions, and actions (View Report, Copy) sit in Column 1 without overlapping text.
+    - Hardware Capabilities Summary (Category 6): updated with responsive grid (`HardwareSummaryGrid`, `HardwareSummaryCard3`) and text wrapping.
+    - Live Performance Monitor: updated `PerfLeftCol` and `PerfRightCol` cards with `TextWrapping="Wrap"`, value trimming and tooltips, and dynamic single-column fallback below 840 DIPs.
+  - **Verification**: 575 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
 
 - [x] **SwitchCast UI Pass: SwitchDeck Width & Music Window Size (Feature Branch `feature/modular-presenter-workspace`)**:
   - **A. SwitchDeck Width & Expanded Group Clipping Fix**:

@@ -3,56 +3,76 @@
 ---
 
 ## Task Details
-- **Task**: UI Pass: SwitchDeck Width & Music Window Size
+- **Task**: Main Window Safe Minimum Size, Dashboard Cleanup, Music Library & Settings Page Layout Fixes
 - **Branch**: `feature/modular-presenter-workspace`
-- **Date**: 2026-10-25T21:05:00+08:00 (UTC+8)
-- **Status**: Completed (Standard dock width expanded to 1080 DIPs with dynamic measurement fallback and dock-centered reveal trigger; Music Player locked to single fixed 360x420 DIPs window with scrollable playlist queue; 559 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
+- **Date**: 2026-10-26T01:10:00+08:00 (UTC+8)
+- **Status**: Completed (Safe minimum & default window dimensions 1380 x 760 DIPs enforced with native WM_GETMINMAXINFO ptMinTrackSize, WM_DPICHANGED, and WM_DISPLAYCHANGE handling; redundant "Restore Presenter Tools" button removed from Dashboard Presentation header; Music & Playlists page layout rebuilt with constrained header, aligned track rows, 3-zone now-playing bar, and anchored Add Playlist button; Settings page updated with adaptive wrapping across Diagnostics, Hardware, and Performance monitors; 575 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
 
 ---
 
 ## 1. Objectives, Root Causes & Fixes
 
-1. **SwitchDeck Width & Expanded Group Clipping Fix (`Views/PresenterDockWindow.xaml`, `PresenterDockWindow.xaml.cs`)**:
-   - *Problem*: When Presentation, Tools, and Navigation groups were all expanded simultaneously, SwitchDeck became wider than its native window bounds (~909–1080 DIPs content vs 860 DIPs window width), clipping the rightmost controls, particularly Stop & Close (X).
-   - *Root Cause*:
-     - `PresenterDockWindow.xaml.cs` hardcoded `DockWidthDip = 860.0;`.
-     - `WM_GETMINMAXINFO` clamped the maximum window track size strictly to `860 * scale`.
-     - Column 1 (`ExpandedSourceButton`) did not shrink responsively when width was constrained.
+1. **MainWindow Safe Minimum & Startup Sizing (`Services/WindowPositioningHelper.cs`, `MainWindow.xaml.cs`)**:
+   - *Problem*: MainWindow could be resized below a safe threshold, causing controls, sidebars, and dashboards to clip or squash.
    - *Fix*:
-     - Increased standard dock width to 1080 DIPs (`StandardDockWidthDip = 1080.0;`), accommodating Presentation, Tools, and Navigation groups all expanded simultaneously on standard desktops (100%, 125%, 150% DPI) with plenty of room for all buttons, including Hide (-) and Close (X).
-     - Implemented dynamic measurement fallback `CalculateDesiredDockWidthDip()` which accounts for measured content width (`PrimaryToolbarGrid.DesiredSize.Width + 16.0`) when contextual video controls or long titles are present.
-     - Kept standard width at 1080 DIPs during normal group expand/collapse toggling, avoiding resize loops, repositioning, and jitter.
-     - Updated `WM_GETMINMAXINFO` to clamp dynamically using `_currentDockWidthDip * scale` and work area width.
-     - Updated `ExpandedSourceButton` with an internal 3-column `Grid` and `TextTrimming="CharacterEllipsis"` on the source title so that on narrow displays the title gracefully trims before any window controls can be clipped.
-     - Updated `ShowTriggerAtTopEdge()` so the top-edge reveal trigger aligns horizontally with the center of the dock (`dockCenterX = _userPreferredX + _appWindow.Size.Width / 2`) whether default-centered or user-moved, clamped within the work area.
+     - Enforced `MinMainWindowWidthDip = 1380.0` and `MinMainWindowHeightDip = 760.0`.
+     - Created pure mathematical helper methods in `WindowPositioningHelper`:
+       - `ScaleDipToPixels`: scales DIP dimensions to pixels, rounding appropriately.
+       - `ClampToWorkArea`: clamps physical pixel dimensions to monitor work area dimensions.
+       - `CalculateClampedDimensions`: converts DIP dimensions to pixels and clamps to work area.
+       - `CalculateEffectiveMinTrackSize`: calculates `ptMinTrackSize` clamped to monitor work area.
+       - `CalculateStartupSize`: calculates initial window dimensions, ensuring at least 1380 x 760 DIPs.
+       - `CalculateStartupBounds`: centers the window or clamps saved coordinates within the visible monitor work area.
+     - Handled `WM_GETMINMAXINFO` in `MainWindow.xaml.cs` to set `ptMinTrackSize` dynamically scaled by DPI and clamped to the work area.
+     - Handled `WM_DPICHANGED` and `WM_DISPLAYCHANGE` with `EnsureValidPlacementAfterDpiOrDisplayChange(hWnd)` to reposition or resize the window within the active monitor work area (preserving maximized state).
+     - Updated `ApplyStartupWindowPlacement` to center or clamp saved coordinates.
 
-2. **Music Player Single Fixed Size (`Views/MusicPlayerWindow.xaml`, `MusicPlayerWindow.xaml.cs`, `ViewModels/MusicPlayerWindowViewModel.cs`)**:
-   - *Problem*: The Music window changed size when switching between Now Playing (190 DIPs) and Playlists & Tracks (265 DIPs), creating distracting layout jumps and size shifts.
+2. **Dashboard Presentation Header Cleanup (`Views/DashboardPage.xaml`, `ViewModels/DashboardViewModel.cs`)**:
+   - *Problem*: The Dashboard Presentation header included a redundant "Restore Presenter Tools" button, which duplicated individual tool controls and confused presenters.
    - *Fix*:
-     - Standardized Music Player window to one consistent fixed size (`360 x 420` DIPs: `FixedMusicWindowWidthDip = 360.0;`, `FixedMusicWindowHeightDip = 420.0;`) for both Now Playing and Playlists & Tracks views.
-     - Completely removed `ApplyViewModeSizing()` and all `_appWindow.Resize(...)` calls on view transitions. Switching views causes zero visible window resizing.
-     - Kept user-resizable sizing stripped (`WS_THICKFRAME` and `WS_MAXIMIZEBOX` removed; `SC_SIZE` and `SC_MAXIMIZE` deleted from system menu).
-     - Locked `WM_GETMINMAXINFO` min/max track sizes strictly to `360 x 420` DIPs at current DPI.
-     - Handled `WM_DISPLAYCHANGE` (0x007E) to ensure the fixed window repositions safely inside the nearest monitor work area if a monitor disconnects or resolution changes.
-     - In `MusicPlayerWindow.xaml`, added a scrollable "CURRENT PLAYLIST QUEUE" (`ActivePlaylistTracks`) to `MainPlayerGrid` (Row 5), utilizing the 420 DIP height elegantly without dead space, while `PlaylistViewGrid` (Row 1) scrolls all default and custom playlists within the same fixed frame.
-     - Preserved shared `IBackgroundMusicService`, continuous playback, volume, shuffle, repeat, and progress without recreation or interruption.
+     - Removed "Restore Presenter Tools" button from `Views/DashboardPage.xaml`.
+     - Removed `RestorePresenterWorkspace()` relay command from `ViewModels/DashboardViewModel.cs`.
+     - Preserved `PresenterWindowCoordinator.RestoreAll()` for underlying multi-window orchestration.
+
+3. **Music & Playlists Page Layout Rebuild (`Views/MusicLibraryPage.xaml`)**:
+   - *Problem*: Title and ON AIR badge collided with action buttons; track rows clipped on the right; now-playing bar was cramped with misaligned sliders; Add Playlist button moved with the playlist list.
+   - *Fix*:
+     - Applied `MaxWidth="1400"` to root container.
+     - Constrained playlist header title with `MaxWidth="450"`, `TextTrimming="CharacterEllipsis"`, and tooltip.
+     - Rebuilt track row template with explicit column definitions (`32, 20, *, Auto, 56, 92`), tooltips for title/artist, fixed duration, and fixed action buttons.
+     - Rebuilt bottom now-playing strip into 3 clear zones:
+       - Zone 1: Track Info (`Width="260"`)
+       - Zone 2: Transport & Seek Controls (`Width="*"`)
+       - Zone 3: Volume & Mute Controls (`Width="220"`)
+       - Full-width seek slider and time labels on dedicated bottom row.
+     - Anchored "Add Playlist" button consistently at the bottom of the playlist pane.
+
+4. **Settings Page Responsive Layout & Text Wrapping (`Views/SettingsPage.xaml`, `Views/SettingsPage.xaml.cs`)**:
+   - *Problem*: Stat and metric labels squashed or clipped; action button rows broke; incident report cards had badges and action buttons overlapping text; Performance monitor lacked text wrapping.
+   - *Fix*:
+     - Added `OnContentPanelSizeChanged` and `UpdateAdaptiveLayouts(contentWidth)` in `SettingsPage.xaml.cs`.
+     - Diagnostics (Category 5): summary cards use responsive 2-row grid (`DiagSummaryGrid`, `DiagSummaryCard3`); action buttons use non-clipping Grid; incident cards place badges without pushing actions and actions (View Report, Copy) sit in Column 1 without overlapping text.
+     - Hardware Capabilities Summary (Category 6): responsive grid (`HardwareSummaryGrid`, `HardwareSummaryCard3`) with text wrapping.
+     - Live Performance Monitor: updated `PerfLeftCol` and `PerfRightCol` cards with `TextWrapping="Wrap"`, `LiveActiveBackendText` trimming and tooltip, and dynamic single-column fallback below 840 DIPs.
 
 ---
 
 ## 2. Verification Evidence
 
 1. **Automated Test Suite**:
-   - Total Tests: **559 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
+   - Total Tests: **575 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
    - Command: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
-   - Added tests in `SwitchCast.Tests/Services/PresenterDockSizingTests.cs`:
-     - `SwitchDeck_StandardDimensions_Are1080x38DIPs`
-     - `MusicPlayer_FixedDimensions_Are360x420DIPs`
-     - `AllThreeControlGroups_CanBeExpandedSimultaneously`
-     - `RapidGroupToggling_PreservesStateIntegrityWithoutExceptions`
-     - `PixelCalculations_ScaleCorrectlyAcrossDpi` (100%, 125%, 150%, 200% DPI)
-     - `TriggerAlignment_CentersOnDockHorizontally`
-   - Added tests in `SwitchCast.Tests/Services/MusicPlayerWindowSyncTests.cs`:
-     - `ActivePlaylistEmptyVisibility_ReflectsTrackPresence`
+   - Added unit tests in `SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`:
+     - `Constants_HaveExpectedMinMainWindowDimensions` (1380 x 760 DIPs)
+     - `ScaleDipToPixels_ScalesAndRoundsCorrectly` (100%, 125%, 150%, 0 fallback)
+     - `ClampToWorkArea_WithinBounds_ReturnsOriginalDimensions`
+     - `ClampToWorkArea_ExceedingBounds_ClampsToWorkArea`
+     - `CalculateEffectiveMinTrackSize_SmallMonitor_ClampsMinTrackSizeToWorkArea`
+     - `CalculateStartupSize_SavedSizeSmallerThanMinimum_ClampsUpToMinimum`
+     - `CalculateStartupSize_SavedSizeLargerThanMinimum_PreservesLargerSize`
+     - `CalculateStartupBounds_WithoutSavedCoordinates_CentersInWorkArea`
+     - `CalculateStartupBounds_WithSavedCoordinates_ClampsWithinWorkArea`
+     - `CalculateStartupBounds_NegativeSecondaryMonitor_ClampsCorrectly`
 
 2. **Compilation**:
    - Debug x64: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64` -> **0 Warnings, 0 Errors**.
@@ -60,23 +80,18 @@
 
 ---
 
-## 3. Native Windows Testing Status
+## 3. Scope Boundaries & Untouched Areas
 
-- Automated tests: **PASSED (559/559)**
-- Interactive Desktop Testing: **PENDING MANUAL VALIDATION** (Environment lacked interactive display access).
-- Steps for native validation:
-  1. Launch presentation and verify SwitchDeck appears top-centered at 1080 DIP width.
-  2. Expand Presentation, Tools, and Navigation groups simultaneously: verify all controls, including Hide (-) and Close (X), are 100% visible and clickable with no clipping.
-  3. Rapidly toggle group expansions: verify smooth transitions, no jitter, no resize loops, and no repositioning jumps.
-  4. Hide dock (Ctrl+Shift+D): verify reveal trigger appears at top edge aligned with dock center. Hover over trigger to restore dock.
-  5. Open Music Player: verify window opens at fixed 360 x 420 DIPs in lower-right corner.
-  6. In Now Playing view: verify active playlist queue is scrollable in lower section with track titles and durations.
-  7. Click Playlist button: verify view transitions to Playlists & Tracks with zero window resizing.
-  8. Click Back button: verify view returns to Now Playing with zero window resizing and playback uninterrupted.
-
----
-
-## 4. Next Priorities
-
-1. Execute manual interactive verification on a real Windows desktop session.
-2. Maintain branch `feature/modular-presenter-workspace` ready for review.
+- **Preserved**:
+  - D3D11 / Direct3D 11 rendering pipeline and experimental GPU renderer.
+  - Desktop annotation overlay, Drawing Tools window, SwitchDeck floating dock, and Music Player floating window (360x420).
+  - BackgroundMusicService behavior (playback, playlist tracks, volume, shuffle, repeat, progress) uninterrupted.
+- **Changed**:
+  - `MainWindow.xaml.cs`
+  - `Services/WindowPositioningHelper.cs`
+  - `SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`
+  - `ViewModels/DashboardViewModel.cs`
+  - `Views/DashboardPage.xaml`
+  - `Views/MusicLibraryPage.xaml`
+  - `Views/SettingsPage.xaml`
+  - `Views/SettingsPage.xaml.cs`

@@ -31,7 +31,7 @@
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
 
-            <StackPanel Spacing="16" Padding="28,20,28,28" MaxWidth="1160" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="16" Padding="28,20,28,28" MaxWidth="1400" HorizontalAlignment="Stretch">
             
             <!-- Page Header -->
             <StackPanel Spacing="3">
@@ -165,7 +165,7 @@
                 </Border>
 
                 <!-- Settings Content Panel -->
-                <StackPanel Grid.Column="1" Spacing="16" HorizontalAlignment="Stretch">
+                <StackPanel x:Name="SettingsContentPanel" Grid.Column="1" Spacing="16" HorizontalAlignment="Stretch" SizeChanged="OnContentPanelSizeChanged">
                     
                     <!-- ========================================================= -->
                     <!-- CATEGORY 0: GENERAL & ABOUT                               -->
@@ -655,59 +655,69 @@
                             </Border>
 
                             <!-- SUMMARY: Recent incidents, Last recorded error, Log storage location -->
-                            <Grid ColumnSpacing="12" Margin="0,2,0,2">
+                            <Grid x:Name="DiagSummaryGrid" ColumnSpacing="12" RowSpacing="12" Margin="0,2,0,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="0" />
+                                </Grid.RowDefinitions>
 
                                 <!-- Card 1: Total Incidents -->
-                                <Border Grid.Column="0"
+                                <Border Grid.Row="0" Grid.Column="0"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Recent Incidents" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Recent Incidents" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                         <TextBlock Text="{x:Bind ViewModel.IncidentsCountText, Mode=OneWay}" FontSize="18" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}" />
-                                        <TextBlock Text="Recorded in session / disk" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Recorded in session / disk" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Card 2: Last Recorded Error -->
-                                <Border Grid.Column="1"
+                                <Border Grid.Row="0" Grid.Column="1"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Last Recorded Error" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.LastRecordedErrorText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind ViewModel.LastRecordedErrorTimestamp, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Last Recorded Error" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.LastRecordedErrorText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.LastRecordedErrorText, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ViewModel.LastRecordedErrorTimestamp, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Card 3: Storage Location -->
-                                <Border Grid.Column="2"
+                                <Border x:Name="DiagSummaryCard3" Grid.Row="0" Grid.Column="2"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Log Storage Location" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.LogsDirectoryPath, Mode=OneWay}" FontSize="10" FontFamily="Consolas, monospace" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="Local app data directory" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Log Storage Location" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.LogsDirectoryPath, Mode=OneWay}" FontSize="10" FontFamily="Consolas, monospace" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.LogsDirectoryPath, Mode=OneWay}" />
+                                        <TextBlock Text="Local app data directory" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
 
-                            <!-- Actions Strip -->
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Button Command="{x:Bind ViewModel.OpenLogsFolderCommand}"
+                            <!-- Actions Strip: Grid columns that won't clip action labels -->
+                            <Grid ColumnSpacing="10" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0"
+                                        Command="{x:Bind ViewModel.OpenLogsFolderCommand}"
                                         Style="{StaticResource SubtleButtonStyle}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
@@ -717,7 +727,8 @@
                                         <TextBlock Text="Open Logs Folder" FontSize="12" />
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{x:Bind ViewModel.RefreshIncidentsCommand}"
+                                <Button Grid.Column="1"
+                                        Command="{x:Bind ViewModel.RefreshIncidentsCommand}"
                                         Style="{StaticResource SubtleButtonStyle}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
@@ -727,7 +738,8 @@
                                         <TextBlock Text="Refresh Incidents" FontSize="12" />
                                     </StackPanel>
                                 </Button>
-                                <Button Click="OnClearIncidentHistoryClick"
+                                <Button Grid.Column="2"
+                                        Click="OnClearIncidentHistoryClick"
                                         Style="{StaticResource SubtleButtonStyle}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
@@ -737,7 +749,7 @@
                                         <TextBlock Text="Clear Incident History" FontSize="12" Foreground="#FF6B6B" />
                                     </StackPanel>
                                 </Button>
-                            </StackPanel>
+                            </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
 
@@ -777,19 +789,19 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
-                                            <StackPanel Grid.Column="0" Spacing="5" Margin="0,0,16,0">
+                                            <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,16,0">
                                                 <!-- Badges: Severity, Component, Category, Reference ID, Timestamp -->
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Border Background="{ThemeResource AppBadgeBackgroundBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" Padding="6,2" CornerRadius="4">
+                                                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+                                                    <Border Grid.Column="0" Background="{ThemeResource AppBadgeBackgroundBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" Padding="6,2" CornerRadius="4">
                                                         <TextBlock Text="{x:Bind Severity}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" />
                                                     </Border>
-                                                    <Border Background="{ThemeResource AppBadgeBackgroundBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" Padding="6,2" CornerRadius="4">
+                                                    <Border Grid.Column="1" Background="{ThemeResource AppBadgeBackgroundBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" Padding="6,2" CornerRadius="4">
                                                         <TextBlock Text="{x:Bind Component}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
                                                     </Border>
-                                                    <TextBlock Text="{x:Bind Id}" FontFamily="Consolas, monospace" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{x:Bind HResultHex}" FontFamily="Consolas, monospace" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{x:Bind FormattedTimestamp}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
-                                                </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Id}" FontFamily="Consolas, monospace" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind HResultHex}" FontFamily="Consolas, monospace" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind FormattedTimestamp}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
 
                                                 <!-- Error title / Safe message -->
                                                 <TextBlock Text="{x:Bind SafeMessage}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
@@ -798,7 +810,7 @@
                                                 <TextBlock Text="{x:Bind DisplayTitle}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                             </StackPanel>
 
-                                            <!-- Row actions: Details, Copy -->
+                                            <!-- Row actions: Details, Copy (Never overlaps with Column 0) -->
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Click="OnViewIncidentDetailsClick"
                                                         Tag="{x:Bind}"
@@ -882,52 +894,56 @@
                             <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
 
                             <!-- HARDWARE CAPABILITIES SUMMARY -->
-                            <Grid ColumnSpacing="12" Margin="0,2,0,2">
+                            <Grid x:Name="HardwareSummaryGrid" ColumnSpacing="12" RowSpacing="12" Margin="0,2,0,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="0" />
+                                </Grid.RowDefinitions>
 
                                 <!-- Card 1: Active Backend -->
-                                <Border Grid.Column="0"
+                                <Border Grid.Row="0" Grid.Column="0"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Active Backend" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.ActiveBackendText, Mode=OneWay}" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind ViewModel.HardwareAccelerationStatus, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Active Backend" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.ActiveBackendText, Mode=OneWay}" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.ActiveBackendText, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ViewModel.HardwareAccelerationStatus, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Card 2: Primary Graphics Adapter -->
-                                <Border Grid.Column="1"
+                                <Border Grid.Row="0" Grid.Column="1"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Graphics Adapter" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.PrimaryGpuName, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind ViewModel.DedicatedVideoMemory, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Graphics Adapter" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.PrimaryGpuName, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.PrimaryGpuName, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind ViewModel.DedicatedVideoMemory, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Card 3: Feature Level -->
-                                <Border Grid.Column="2"
+                                <Border x:Name="HardwareSummaryCard3" Grid.Row="0" Grid.Column="2"
                                         Background="{ThemeResource AppSurfaceElevatedBrush}"
                                         BorderBrush="{ThemeResource AppBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="12,10">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Text="Direct3D Level" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.Direct3DFeatureLevel, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.GpuVendorName, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                        <TextBlock Text="Direct3D Level" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.Direct3DFeatureLevel, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.GpuVendorName, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -1076,8 +1092,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Process CPU Usage" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Normalized across all logical cores" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Process CPU Usage" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Normalized across all logical cores" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ProcessCpuUsageText, Mode=OneWay}" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1091,8 +1107,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Working-Set Memory" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Physical RAM allocated to SwitchCast" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Working-Set Memory" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Physical RAM allocated to SwitchCast" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.WorkingSetMemoryText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1106,10 +1122,10 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="GPU Utilization" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="{x:Bind ViewModel.GpuUtilizationDetail, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="GPU Utilization" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{x:Bind ViewModel.GpuUtilizationDetail, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.GpuUtilizationText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.GpuUtilizationText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 </Grid>
                                             </StackPanel>
                                         </Border>
@@ -1129,8 +1145,8 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="Active Backend" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LiveActiveBackendText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="0" Text="Active Backend" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LiveActiveBackendText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.LiveActiveBackendText, Mode=OneWay}" />
                                                 </Grid>
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
@@ -1141,8 +1157,8 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="Acceleration Mode" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LiveHardwareAccelerationText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="0" Text="Acceleration Mode" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LiveHardwareAccelerationText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 </Grid>
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
@@ -1154,8 +1170,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="D3D11 Device Resets" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Driver resets, TDR events, or removals" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="D3D11 Device Resets" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Driver resets, TDR events, or removals" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.DeviceResetCountText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1168,8 +1184,8 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="Pipeline Status" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PipelineRecoveryStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="0" Text="Pipeline Status" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PipelineRecoveryStatusText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 </Grid>
                                             </StackPanel>
                                         </Border>
@@ -1195,10 +1211,10 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Presentation Pipeline" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Active presentation rendering path" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Presentation Pipeline" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Active presentation rendering path" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePresentationPipelineText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePresentationPipelineText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 </Grid>
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
@@ -1210,8 +1226,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Presentation Output FPS" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Audience presentation window rate" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Presentation Output FPS" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Audience presentation window rate" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LiveOutputFpsText, Mode=OneWay}" FontSize="14" FontWeight="Bold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1225,8 +1241,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Preview FPS" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="In-app presenter preview canvas" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Preview FPS" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="In-app presenter preview canvas" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePreviewFpsText, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1240,8 +1256,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Dropped / Superseded Frames" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Pacing drops or unrendered frames" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Dropped / Superseded Frames" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Pacing drops or unrendered frames" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.DroppedFramesText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1255,8 +1271,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Presentation Startup Latency" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Time to initial presentation frame" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Presentation Startup Latency" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Time to initial presentation frame" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PresentationStartupLatencyText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1270,8 +1286,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Last Source Switch Latency" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Transition between queued sources" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="Last Source Switch Latency" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Transition between queued sources" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SourceSwitchLatencyText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
@@ -1285,8 +1301,8 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="GPU Presented / Preview Readbacks" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                                                        <TextBlock Text="Hardware Present operations vs CPU readbacks" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                                                        <TextBlock Text="GPU Presented / Preview Readbacks" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Hardware Present operations vs CPU readbacks" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                         <TextBlock Text="{x:Bind ViewModel.LiveGpuFramesPresentedText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />

@@ -80,11 +80,55 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public const double MinMainWindowWidthDip = WindowPositioningHelper.MinMainWindowWidthDip;
+    public const double MinMainWindowHeightDip = WindowPositioningHelper.MinMainWindowHeightDip;
+
     private const uint WM_DISPLAYCHANGE = 0x007E;
+    private const uint WM_GETMINMAXINFO = 0x0024;
+    private const uint WM_DPICHANGED = 0x02E0;
     private SubclassProc? _subclassProc;
 
     private IntPtr MainWindowSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
     {
+        if (uMsg == WM_GETMINMAXINFO)
+        {
+            DefSubclassProc(hWnd, uMsg, wParam, lParam);
+
+            uint dpi = GetDpiForWindow(hWnd);
+            if (dpi == 0) dpi = 96;
+            double scale = dpi / 96.0;
+
+            var hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            int workAreaWidth = 1920;
+            int workAreaHeight = 1080;
+            if (GetMonitorInfo(hMonitor, ref info))
+            {
+                workAreaWidth = info.rcWork.Right - info.rcWork.Left;
+                workAreaHeight = info.rcWork.Bottom - info.rcWork.Top;
+            }
+
+            var (minTrackW, minTrackH) = WindowPositioningHelper.CalculateEffectiveMinTrackSize(
+                MinMainWindowWidthDip,
+                MinMainWindowHeightDip,
+                scale,
+                workAreaWidth,
+                workAreaHeight);
+
+            var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            mmi.ptMinTrackSize.X = minTrackW;
+            mmi.ptMinTrackSize.Y = minTrackH;
+            Marshal.StructureToPtr(mmi, lParam, false);
+            return IntPtr.Zero;
+        }
+
+        if (uMsg == WM_DPICHANGED)
+        {
+            var result = DefSubclassProc(hWnd, uMsg, wParam, lParam);
+            EnsureValidPlacementAfterDpiOrDisplayChange(hWnd);
+            return result;
+        }
+
         if (uMsg == WM_DISPLAYCHANGE)
         {
             var displayService = App.Current.Services.GetService<IExternalDisplayService>();
@@ -92,9 +136,62 @@ public sealed partial class MainWindow : Window
             {
                 _ = displayService.HandleDisplayTopologyChangedAsync();
             }
+
+            EnsureValidPlacementAfterDpiOrDisplayChange(hWnd);
         }
 
         return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+    }
+
+    private void EnsureValidPlacementAfterDpiOrDisplayChange(IntPtr hWnd)
+    {
+        if (_appWindow is null) return;
+        if (_appWindow.Presenter is OverlappedPresenter op && op.State == OverlappedPresenterState.Maximized)
+        {
+            return;
+        }
+
+        uint dpi = GetDpiForWindow(hWnd);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
+
+        var hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (GetMonitorInfo(hMonitor, ref info))
+        {
+            int workAreaLeft = info.rcWork.Left;
+            int workAreaTop = info.rcWork.Top;
+            int workAreaWidth = info.rcWork.Right - info.rcWork.Left;
+            int workAreaHeight = info.rcWork.Bottom - info.rcWork.Top;
+
+            var currentPos = _appWindow.Position;
+            var currentSize = _appWindow.Size;
+
+            var (minTrackW, minTrackH) = WindowPositioningHelper.CalculateEffectiveMinTrackSize(
+                MinMainWindowWidthDip,
+                MinMainWindowHeightDip,
+                scale,
+                workAreaWidth,
+                workAreaHeight);
+
+            int targetW = Math.Max(currentSize.Width, minTrackW);
+            int targetH = Math.Max(currentSize.Height, minTrackH);
+
+            var (x, y, finalW, finalH) = WindowPositioningHelper.CalculateStartupBounds(
+                workAreaLeft,
+                workAreaTop,
+                workAreaWidth,
+                workAreaHeight,
+                targetW,
+                targetH,
+                currentPos.X,
+                currentPos.Y);
+
+            if (x != currentPos.X || y != currentPos.Y || finalW != currentSize.Width || finalH != currentSize.Height)
+            {
+                _appWindow.MoveAndResize(new RectInt32(x, y, finalW, finalH));
+            }
+        }
     }
 
     private void ApplyAppIcon()
@@ -140,15 +237,6 @@ public sealed partial class MainWindow : Window
         }
         double scale = dpi / 96.0;
 
-        // Establish DPI-scaled window dimensions (minimum 800x600 DIPs)
-        double widthDip = Math.Max(800.0, settings.WindowWidth);
-        double heightDip = Math.Max(600.0, settings.WindowHeight);
-
-        int pixelWidth = (int)Math.Round(widthDip * scale);
-        int pixelHeight = (int)Math.Round(heightDip * scale);
-
-        bool placementApplied = false;
-
         // Check if user has enabled remembering position and valid saved coordinates exist
         if (settings.RememberWindowDimensions && settings.RememberWindowPosition &&
             settings.WindowPositionX.HasValue && settings.WindowPositionY.HasValue)
@@ -165,43 +253,74 @@ public sealed partial class MainWindow : Window
                 var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
                 if (GetMonitorInfo(hSavedMonitor, ref info))
                 {
-                    // Clamp coordinates so the window is fully visible in the monitor work area
-                    int maxX = Math.Max(info.rcWork.Left, info.rcWork.Right - pixelWidth);
-                    int maxY = Math.Max(info.rcWork.Top, info.rcWork.Bottom - pixelHeight);
-                    int clampedX = Math.Clamp(savedX, info.rcWork.Left, maxX);
-                    int clampedY = Math.Clamp(savedY, info.rcWork.Top, maxY);
+                    int workAreaLeft = info.rcWork.Left;
+                    int workAreaTop = info.rcWork.Top;
+                    int workAreaWidth = info.rcWork.Right - info.rcWork.Left;
+                    int workAreaHeight = info.rcWork.Bottom - info.rcWork.Top;
+
+                    var (w, h) = WindowPositioningHelper.CalculateStartupSize(
+                        settings.WindowWidth,
+                        settings.WindowHeight,
+                        MinMainWindowWidthDip,
+                        MinMainWindowHeightDip,
+                        scale,
+                        workAreaWidth,
+                        workAreaHeight);
+
+                    var (clampedX, clampedY, pixelWidth, pixelHeight) = WindowPositioningHelper.CalculateStartupBounds(
+                        workAreaLeft,
+                        workAreaTop,
+                        workAreaWidth,
+                        workAreaHeight,
+                        w,
+                        h,
+                        savedX,
+                        savedY);
 
                     _appWindow.MoveAndResize(new RectInt32(clampedX, clampedY, pixelWidth, pixelHeight));
-                    placementApplied = true;
+                    return;
                 }
             }
         }
 
-        if (!placementApplied)
+        // Default startup size (or fallback): Centered within active monitor work area
+        var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTOPRIMARY);
+        var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+
+        if (GetMonitorInfo(hMonitor, ref monitorInfo))
         {
-            // First launch, remember position disabled, or saved monitor disconnected: Center within active monitor work area
-            var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTOPRIMARY);
-            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            int workAreaLeft = monitorInfo.rcWork.Left;
+            int workAreaTop = monitorInfo.rcWork.Top;
+            int workAreaWidth = monitorInfo.rcWork.Right - monitorInfo.rcWork.Left;
+            int workAreaHeight = monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top;
 
-            if (GetMonitorInfo(hMonitor, ref info))
-            {
-                int workAreaWidth = info.rcWork.Right - info.rcWork.Left;
-                int workAreaHeight = info.rcWork.Bottom - info.rcWork.Top;
+            double desiredWidth = settings.RememberWindowDimensions ? settings.WindowWidth : MinMainWindowWidthDip;
+            double desiredHeight = settings.RememberWindowDimensions ? settings.WindowHeight : MinMainWindowHeightDip;
 
-                var (centerX, centerY, width, height) = WindowPositioningHelper.CalculateCenteredPosition(
-                    info.rcWork.Left,
-                    info.rcWork.Top,
-                    workAreaWidth,
-                    workAreaHeight,
-                    pixelWidth,
-                    pixelHeight);
+            var (w, h) = WindowPositioningHelper.CalculateStartupSize(
+                desiredWidth,
+                desiredHeight,
+                MinMainWindowWidthDip,
+                MinMainWindowHeightDip,
+                scale,
+                workAreaWidth,
+                workAreaHeight);
 
-                _appWindow.MoveAndResize(new RectInt32(centerX, centerY, width, height));
-            }
-            else
-            {
-                _appWindow.Resize(new Windows.Graphics.SizeInt32(pixelWidth, pixelHeight));
-            }
+            var (centerX, centerY, pixelWidth, pixelHeight) = WindowPositioningHelper.CalculateStartupBounds(
+                workAreaLeft,
+                workAreaTop,
+                workAreaWidth,
+                workAreaHeight,
+                w,
+                h);
+
+            _appWindow.MoveAndResize(new RectInt32(centerX, centerY, pixelWidth, pixelHeight));
+        }
+        else
+        {
+            int pxW = WindowPositioningHelper.ScaleDipToPixels(MinMainWindowWidthDip, scale);
+            int pxH = WindowPositioningHelper.ScaleDipToPixels(MinMainWindowHeightDip, scale);
+            _appWindow.Resize(new Windows.Graphics.SizeInt32(pxW, pxH));
         }
     }
 
@@ -452,8 +571,19 @@ public sealed partial class MainWindow : Window
         public int dwFlags;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
     private const uint MONITOR_DEFAULTTONULL = 0;
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);
