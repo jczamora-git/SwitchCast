@@ -13,6 +13,11 @@ public sealed class Win32WindowActivationService : IWindowActivationService
     private const int SW_RESTORE = 9;
     private const int SW_SHOW = 5;
 
+    private static readonly IntPtr HWND_TOP = IntPtr.Zero;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_SHOWWINDOW = 0x0040;
+
     private IntPtr _mainWindowHandle = IntPtr.Zero;
 
     public void RegisterMainWindowHandle(IntPtr hWnd)
@@ -50,6 +55,9 @@ public sealed class Win32WindowActivationService : IWindowActivationService
 
         try
         {
+            // Ensure window is at the top of the Z-order
+            SetWindowPos(hWnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+
             // If the window is currently minimized, restore it first
             if (IsIconic(hWnd))
             {
@@ -76,6 +84,10 @@ public sealed class Win32WindowActivationService : IWindowActivationService
             return false;
         }
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

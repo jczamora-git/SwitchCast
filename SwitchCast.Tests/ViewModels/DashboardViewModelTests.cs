@@ -2,6 +2,8 @@ using Moq;
 using SwitchCast.Models;
 using SwitchCast.Services;
 using SwitchCast.Services.Capture;
+using SwitchCast.Services.Presenter;
+using SwitchCast.Models.Presenter;
 using SwitchCast.ViewModels;
 using Xunit;
 
@@ -376,5 +378,71 @@ public class DashboardViewModelTests
 
         // Crash banners are removed from Dashboard; DashboardViewModel does not query or pop up banners on initialization
         mockErrorReporting.Verify(r => r.GetPreviousCrashReports(), Times.Never);
+    }
+
+    [Fact]
+    public void ResolveAuthoritativeStartSource_WhenSelectedSourcesEmpty_ResolvesSelectedPreviewSource()
+    {
+        var previewSource = new WindowSource { Id = "win-preview", Title = "Preview Window", IsAvailable = true };
+        _mockCaptureCoordinator.SetupGet(c => c.CurrentPreviewSource).Returns(previewSource);
+
+        var vm = new DashboardViewModel(
+            _mockStateService.Object,
+            _mockNavigationService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockPresentationCoordinator.Object)
+        {
+            SelectedPreviewSource = previewSource
+        };
+
+        var resolved = vm.ResolveAuthoritativeStartSource();
+
+        Assert.NotNull(resolved);
+        Assert.Equal("win-preview", resolved.Id);
+    }
+
+    [Fact]
+    public void CanStartPresentation_WhenPreviewSourceAvailable_ReturnsTrueEvenIfNoSelectedSources()
+    {
+        var previewSource = new WindowSource { Id = "win-preview", Title = "Preview Window", IsAvailable = true };
+        _mockCaptureCoordinator.SetupGet(c => c.CurrentPreviewSource).Returns(previewSource);
+
+        var vm = new DashboardViewModel(
+            _mockStateService.Object,
+            _mockNavigationService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockPresentationCoordinator.Object)
+        {
+            SelectedPreviewSource = previewSource
+        };
+
+        Assert.True(vm.CanStartPresentation);
+        Assert.Equal("Start Live Presentation", vm.StartPresentingTooltip);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_WhenSelectedSourcesEmpty_AddsPreviewSourceToSelectedSourcesAndStartsPresentation()
+    {
+        var previewSource = new WindowSource { Id = "win-preview", Title = "Preview Window", IsAvailable = true };
+        var mockPresenterCoordinator = new Mock<IPresenterWindowCoordinator>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings { AutoOpenPresenterDock = true });
+
+        var vm = new DashboardViewModel(
+            _mockStateService.Object,
+            _mockNavigationService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockPresentationCoordinator.Object,
+            settingsService: mockSettingsService.Object,
+            presenterWindowCoordinator: mockPresenterCoordinator.Object)
+        {
+            SelectedPreviewSource = previewSource
+        };
+
+        await vm.StartPresentationAsync();
+
+        _mockStateService.Verify(s => s.AddSelectedSource(previewSource), Times.Once);
+        _mockPresentationCoordinator.Verify(p => p.StartPresentationAsync(previewSource), Times.Once);
+        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck), Times.Once);
     }
 }

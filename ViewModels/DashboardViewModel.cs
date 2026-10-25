@@ -192,13 +192,17 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     public bool IsStarting => Status == PresentationStatus.Starting;
 
-    public bool CanStartPresentation => !IsStarting && (HasActivePresentation || HasSelectedSources);
+    public bool CanStartPresentation => !IsStarting && (
+        HasActivePresentation ||
+        HasSelectedSources ||
+        (SelectedPreviewSource is not null && SelectedPreviewSource.IsAvailable) ||
+        (_captureCoordinator.CurrentPreviewSource is not null && _captureCoordinator.CurrentPreviewSource.IsAvailable));
 
     public string StartPresentingTooltip => HasActivePresentation
         ? "Stop Live Presentation"
         : (IsStarting
             ? "Presentation starting..."
-            : (HasSelectedSources ? "Start Live Presentation" : "Add a presentation source first."));
+            : (CanStartPresentation ? "Start Live Presentation" : "Add a presentation source first."));
 
     public bool HasActiveSource => _presentationCoordinator.CurrentPresentationSource is not null ||
                                   _captureCoordinator.CurrentPreviewSource is not null ||
@@ -462,6 +466,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     /// Resolves the authoritative target source for starting presentation according to policy:
     /// 1. An explicitly selected, valid queued target (in SelectedSources and available).
     /// 2. The first valid queued source (SelectedSources.FirstOrDefault(s => s.IsAvailable)).
+    /// 3. The currently selected or active preview source.
+    /// 4. The current active presentation source.
     /// </summary>
     public CaptureSource? ResolveAuthoritativeStartSource()
     {
@@ -472,7 +478,28 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             return SelectedSources.First(s => s.Id == SelectedPresentationSource.Id);
         }
 
-        return SelectedSources.FirstOrDefault(s => s.IsAvailable);
+        var queuedSource = SelectedSources.FirstOrDefault(s => s.IsAvailable);
+        if (queuedSource is not null)
+        {
+            return queuedSource;
+        }
+
+        if (SelectedPreviewSource is not null && SelectedPreviewSource.IsAvailable)
+        {
+            return SelectedPreviewSource;
+        }
+
+        if (_captureCoordinator.CurrentPreviewSource is not null && _captureCoordinator.CurrentPreviewSource.IsAvailable)
+        {
+            return _captureCoordinator.CurrentPreviewSource;
+        }
+
+        if (_presentationStateService.ActiveSource is not null && _presentationStateService.ActiveSource.IsAvailable)
+        {
+            return _presentationStateService.ActiveSource;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -490,6 +517,11 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         if (targetSource is null)
         {
             return;
+        }
+
+        if (!SelectedSources.Any(s => s.Id == targetSource.Id))
+        {
+            _presentationStateService.AddSelectedSource(targetSource);
         }
 
         // Align selected source with the authoritative target being started
@@ -512,7 +544,14 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
             if (_settingsService?.CurrentSettings.AutoOpenPresenterDock == true)
             {
-                _dockService?.ShowDock();
+                if (_presenterWindowCoordinator is not null)
+                {
+                    _presenterWindowCoordinator.ShowWindow(Models.Presenter.PresenterWindowKind.SwitchDeck);
+                }
+                else
+                {
+                    _dockService?.ShowDock();
+                }
             }
         }
         catch
@@ -681,6 +720,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedPreviewSourceChanged(CaptureSource? value)
     {
+        OnPropertyChanged(nameof(CanStartPresentation));
+        OnPropertyChanged(nameof(StartPresentingTooltip));
         if (IsCapturing && value is not null && value.IsAvailable && (value.Type == SourceType.Window || value.Type == SourceType.Display) && value.Id != _captureCoordinator.CurrentPreviewSource?.Id)
         {
             _ = SwitchPreviewSourceAsync(value);
@@ -859,6 +900,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(ActiveSourceTitle));
             OnPropertyChanged(nameof(HasActiveSource));
             OnPropertyChanged(nameof(StatusDisplayText));
+            OnPropertyChanged(nameof(CanStartPresentation));
+            OnPropertyChanged(nameof(StartPresentingTooltip));
             OnPropertyChanged(nameof(PreviewImageSource));
             OnPropertyChanged(nameof(LivePreviewVisibility));
             OnPropertyChanged(nameof(StartingCaptureVisibility));

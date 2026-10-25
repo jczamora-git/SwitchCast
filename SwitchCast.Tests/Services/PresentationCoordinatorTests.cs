@@ -2,6 +2,8 @@ using Moq;
 using SwitchCast.Models;
 using SwitchCast.Services;
 using SwitchCast.Services.Capture;
+using SwitchCast.Services.Presenter;
+using SwitchCast.Models.Presenter;
 using Xunit;
 
 namespace SwitchCast.Tests.Services;
@@ -458,5 +460,65 @@ public class PresentationCoordinatorTests
 
         await coordinator.SwitchToSourceIndexAsync(1);
         _mockCaptureCoordinator.Verify(c => c.SwitchPreviewSourceAsync(src2), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_WhenSourceNullAndSelectedSourcesEmpty_FallsBackToCurrentPreviewSource()
+    {
+        var previewSource = new WindowSource { Id = "win-preview", Title = "Preview Window", IsAvailable = true };
+        _mockCaptureCoordinator.SetupGet(c => c.CurrentPreviewSource).Returns(previewSource);
+        _mockStateService.SetupGet(s => s.SelectedSources).Returns(new List<CaptureSource>());
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object);
+
+        await coordinator.StartPresentationAsync(null);
+
+        _mockStateService.Verify(s => s.SetActiveSource(previewSource), Times.Once);
+        _mockStateService.Verify(s => s.AddSelectedSource(previewSource), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_AutoOpensPresenterDockViaPresenterWindowCoordinator()
+    {
+        var source = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        var mockPresenterCoordinator = new Mock<IPresenterWindowCoordinator>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings { AutoOpenPresenterDock = true });
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object,
+            settingsService: mockSettingsService.Object,
+            presenterWindowCoordinator: mockPresenterCoordinator.Object);
+
+        await coordinator.StartPresentationAsync(source);
+
+        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_EnsuresPresentationOutputWindowIsShown()
+    {
+        var source = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        _mockStateService.SetupGet(s => s.SwitchMode).Returns(PresenterSwitchMode.LiveOnly);
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object);
+
+        await coordinator.StartPresentationAsync(source);
+
+        _mockWindowService.Verify(w => w.ShowPresentationWindow(), Times.Once);
     }
 }

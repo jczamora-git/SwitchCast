@@ -3,95 +3,87 @@
 ---
 
 ## Task Details
-- **Task**: Main Window Safe Minimum Size, Dashboard Cleanup, Music Library & Settings Page Layout Fixes
+- **Task**: Fix Regression: Starting Presentation Auto-Opens SwitchDeck & Presentation Output Starts
 - **Branch**: `feature/modular-presenter-workspace`
-- **Date**: 2026-10-26T01:10:00+08:00 (UTC+8)
-- **Status**: Completed (Safe minimum & default window dimensions 1380 x 760 DIPs enforced with native WM_GETMINMAXINFO ptMinTrackSize, WM_DPICHANGED, and WM_DISPLAYCHANGE handling; redundant "Restore Presenter Tools" button removed from Dashboard Presentation header; Music & Playlists page layout rebuilt with constrained header, aligned track rows, 3-zone now-playing bar, and anchored Add Playlist button; Settings page updated with adaptive wrapping across Diagnostics, Hardware, and Performance monitors; 575 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
+- **Date**: 2026-10-26T02:55:00+08:00 (UTC+8)
+- **Status**: Completed (Authoritative start source resolution falls back to live preview and registers to selected sources; dock auto-open coordinates via PresenterWindowCoordinator to restore minimized/auto-hidden states; native Win32 window activation uses SetWindowPos HWND_TOP to reliably elevate presentation output above enlarged MainWindow; 581 tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)
 
 ---
 
 ## 1. Objectives, Root Causes & Fixes
 
-1. **MainWindow Safe Minimum & Startup Sizing (`Services/WindowPositioningHelper.cs`, `MainWindow.xaml.cs`)**:
-   - *Problem*: MainWindow could be resized below a safe threshold, causing controls, sidebars, and dashboards to clip or squash.
+1. **Root Cause 1: Start Source Resolution Bypassed Live Preview (`ViewModels/DashboardViewModel.cs:466-476`, `Services/PresentationCoordinator.cs:304-317`)**:
+   - *Problem*: In `DashboardViewModel.ResolveAuthoritativeStartSource()`, only sources already queued in `SelectedSources` were evaluated. When a source was displayed in the live Dashboard preview (`SelectedPreviewSource` or `_captureCoordinator.CurrentPreviewSource`) but not yet explicitly queued in `SelectedSources`, `ResolveAuthoritativeStartSource()` returned `null` and silently aborted inside `StartPresentationAsync()`. Neither presentation start nor SwitchDeck auto-open was ever invoked. Furthermore, `CanStartPresentation` evaluated to `false`.
    - *Fix*:
-     - Enforced `MinMainWindowWidthDip = 1380.0` and `MinMainWindowHeightDip = 760.0`.
-     - Created pure mathematical helper methods in `WindowPositioningHelper`:
-       - `ScaleDipToPixels`: scales DIP dimensions to pixels, rounding appropriately.
-       - `ClampToWorkArea`: clamps physical pixel dimensions to monitor work area dimensions.
-       - `CalculateClampedDimensions`: converts DIP dimensions to pixels and clamps to work area.
-       - `CalculateEffectiveMinTrackSize`: calculates `ptMinTrackSize` clamped to monitor work area.
-       - `CalculateStartupSize`: calculates initial window dimensions, ensuring at least 1380 x 760 DIPs.
-       - `CalculateStartupBounds`: centers the window or clamps saved coordinates within the visible monitor work area.
-     - Handled `WM_GETMINMAXINFO` in `MainWindow.xaml.cs` to set `ptMinTrackSize` dynamically scaled by DPI and clamped to the work area.
-     - Handled `WM_DPICHANGED` and `WM_DISPLAYCHANGE` with `EnsureValidPlacementAfterDpiOrDisplayChange(hWnd)` to reposition or resize the window within the active monitor work area (preserving maximized state).
-     - Updated `ApplyStartupWindowPlacement` to center or clamp saved coordinates.
+     - Updated `CanStartPresentation` and `StartPresentingTooltip` in `DashboardViewModel.cs` to evaluate preview source readiness (`SelectedPreviewSource` and `_captureCoordinator.CurrentPreviewSource`).
+     - Updated `ResolveAuthoritativeStartSource()` to fall back to `SelectedPreviewSource`, `_captureCoordinator.CurrentPreviewSource`, and `_presentationStateService.ActiveSource`.
+     - In `StartPresentationAsync()`, if the resolved target source is not in `_presentationStateService.SelectedSources`, it is registered via `_presentationStateService.AddSelectedSource(targetSource)`.
+     - In `PresentationCoordinator.StartPresentationAsync(source)`, if `source` is null, added fallback to `_captureCoordinator.CurrentPreviewSource`.
 
-2. **Dashboard Presentation Header Cleanup (`Views/DashboardPage.xaml`, `ViewModels/DashboardViewModel.cs`)**:
-   - *Problem*: The Dashboard Presentation header included a redundant "Restore Presenter Tools" button, which duplicated individual tool controls and confused presenters.
+2. **Root Cause 2: SwitchDeck Auto-Open Bypassed `IPresenterWindowCoordinator` (`ViewModels/DashboardViewModel.cs:513-516`, `Services/PresentationCoordinator.cs:503-506`)**:
+   - *Problem*: Both `DashboardViewModel` and `PresentationCoordinator` called `_dockService.ShowDock()` directly instead of routing through `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)`. If the SwitchDeck was previously minimized or auto-hidden, calling `ShowDock()` failed to un-minimize or reveal the dock.
    - *Fix*:
-     - Removed "Restore Presenter Tools" button from `Views/DashboardPage.xaml`.
-     - Removed `RestorePresenterWorkspace()` relay command from `ViewModels/DashboardViewModel.cs`.
-     - Preserved `PresenterWindowCoordinator.RestoreAll()` for underlying multi-window orchestration.
+     - Updated both `DashboardViewModel.StartPresentationAsync` and `PresentationCoordinator.StartPresentationAsync` to route through `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)` with fallback to `_dockService.ShowDock()`.
 
-3. **Music & Playlists Page Layout Rebuild (`Views/MusicLibraryPage.xaml`)**:
-   - *Problem*: Title and ON AIR badge collided with action buttons; track rows clipped on the right; now-playing bar was cramped with misaligned sliders; Add Playlist button moved with the playlist list.
+3. **Root Cause 3: Presentation Window Occluded Under Commit `73d78b8` (`Services/Win32WindowActivationService.cs:44-78`)**:
+   - *Problem*: Commit `73d78b8` enlarged `MainWindow` to 1380 x 760 DIPs, centered on the primary monitor. `PresentationWindow` is 1280 x 720 DIPs, centered at the exact same coordinates and completely occluded within `MainWindow`'s bounds. In default `LiveOnly` mode, `SetForegroundWindow` alone without Z-order adjustment failed to reliably lift the output window above the focused `MainWindow`.
    - *Fix*:
-     - Applied `MaxWidth="1400"` to root container.
-     - Constrained playlist header title with `MaxWidth="450"`, `TextTrimming="CharacterEllipsis"`, and tooltip.
-     - Rebuilt track row template with explicit column definitions (`32, 20, *, Auto, 56, 92`), tooltips for title/artist, fixed duration, and fixed action buttons.
-     - Rebuilt bottom now-playing strip into 3 clear zones:
-       - Zone 1: Track Info (`Width="260"`)
-       - Zone 2: Transport & Seek Controls (`Width="*"`)
-       - Zone 3: Volume & Mute Controls (`Width="220"`)
-       - Full-width seek slider and time labels on dedicated bottom row.
-     - Anchored "Add Playlist" button consistently at the bottom of the playlist pane.
-
-4. **Settings Page Responsive Layout & Text Wrapping (`Views/SettingsPage.xaml`, `Views/SettingsPage.xaml.cs`)**:
-   - *Problem*: Stat and metric labels squashed or clipped; action button rows broke; incident report cards had badges and action buttons overlapping text; Performance monitor lacked text wrapping.
-   - *Fix*:
-     - Added `OnContentPanelSizeChanged` and `UpdateAdaptiveLayouts(contentWidth)` in `SettingsPage.xaml.cs`.
-     - Diagnostics (Category 5): summary cards use responsive 2-row grid (`DiagSummaryGrid`, `DiagSummaryCard3`); action buttons use non-clipping Grid; incident cards place badges without pushing actions and actions (View Report, Copy) sit in Column 1 without overlapping text.
-     - Hardware Capabilities Summary (Category 6): responsive grid (`HardwareSummaryGrid`, `HardwareSummaryCard3`) with text wrapping.
-     - Live Performance Monitor: updated `PerfLeftCol` and `PerfRightCol` cards with `TextWrapping="Wrap"`, `LiveActiveBackendText` trimming and tooltip, and dynamic single-column fallback below 840 DIPs.
+     - Updated `Win32WindowActivationService.ActivateWindow(IntPtr hWnd)` to call `SetWindowPos(hWnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)` prior to `SetForegroundWindow(hWnd)`.
 
 ---
 
 ## 2. Verification Evidence
 
-1. **Automated Test Suite**:
-   - Total Tests: **575 Passed, 0 Failed, 0 Skipped (100% Pass Rate)**.
-   - Command: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
-   - Added unit tests in `SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`:
-     - `Constants_HaveExpectedMinMainWindowDimensions` (1380 x 760 DIPs)
-     - `ScaleDipToPixels_ScalesAndRoundsCorrectly` (100%, 125%, 150%, 0 fallback)
-     - `ClampToWorkArea_WithinBounds_ReturnsOriginalDimensions`
-     - `ClampToWorkArea_ExceedingBounds_ClampsToWorkArea`
-     - `CalculateEffectiveMinTrackSize_SmallMonitor_ClampsMinTrackSizeToWorkArea`
-     - `CalculateStartupSize_SavedSizeSmallerThanMinimum_ClampsUpToMinimum`
-     - `CalculateStartupSize_SavedSizeLargerThanMinimum_PreservesLargerSize`
-     - `CalculateStartupBounds_WithoutSavedCoordinates_CentersInWorkArea`
-     - `CalculateStartupBounds_WithSavedCoordinates_ClampsWithinWorkArea`
-     - `CalculateStartupBounds_NegativeSecondaryMonitor_ClampsCorrectly`
+1. **Compilation Verification (Debug x64)**:
+   - Command: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64`
+   - Result: Exit code 0, 0 warnings, 0 errors.
 
-2. **Compilation**:
-   - Debug x64: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64` -> **0 Warnings, 0 Errors**.
-   - Release x64: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64` -> **0 Warnings, 0 Errors**.
+2. **Automated Regression Suite (Release)**:
+   - Command: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
+   - Result: **581 passed, 0 failed, 0 skipped (100%)**.
+   - Verified new regression tests:
+     - `DashboardViewModelTests.ResolveAuthoritativeStartSource_WhenSelectedSourcesEmpty_ResolvesSelectedPreviewSource`
+     - `DashboardViewModelTests.CanStartPresentation_WhenPreviewSourceAvailable_ReturnsTrueEvenIfNoSelectedSources`
+     - `DashboardViewModelTests.StartPresentationAsync_WhenSelectedSourcesEmpty_AddsPreviewSourceToSelectedSourcesAndStartsPresentation`
+     - `PresentationCoordinatorTests.StartPresentationAsync_WhenSourceNullAndSelectedSourcesEmpty_FallsBackToCurrentPreviewSource`
+     - `PresentationCoordinatorTests.StartPresentationAsync_AutoOpensPresenterDockViaPresenterWindowCoordinator`
+     - `PresentationCoordinatorTests.StartPresentationAsync_EnsuresPresentationOutputWindowIsShown`
+
+3. **Compilation Verification (Release x64)**:
+   - Command: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`
+   - Result: Exit code 0, 0 warnings, 0 errors.
 
 ---
 
-## 3. Scope Boundaries & Untouched Areas
+## 3. Scope Boundaries & Preserved Subsystems
 
-- **Preserved**:
-  - D3D11 / Direct3D 11 rendering pipeline and experimental GPU renderer.
-  - Desktop annotation overlay, Drawing Tools window, SwitchDeck floating dock, and Music Player floating window (360x420).
-  - BackgroundMusicService behavior (playback, playlist tracks, volume, shuffle, repeat, progress) uninterrupted.
-- **Changed**:
-  - `MainWindow.xaml.cs`
-  - `Services/WindowPositioningHelper.cs`
-  - `SwitchCast.Tests/Services/WindowPositioningHelperTests.cs`
-  - `ViewModels/DashboardViewModel.cs`
-  - `Views/DashboardPage.xaml`
-  - `Views/MusicLibraryPage.xaml`
-  - `Views/SettingsPage.xaml`
-  - `Views/SettingsPage.xaml.cs`
+- **GPU Pipeline**: Untouched (D3D11 device provider and swapchain composition unmodified).
+- **Desktop Annotation Overlay**: Untouched (`DesktopAnnotationOverlayWindow` unmodified).
+- **Background Music**: Untouched (`BackgroundMusicService`, audio pipeline, and floating player layout unmodified).
+- **Window Positioning & Settings**: Untouched (`WindowPositioningHelper` safe minimum 1380x760 DIPs and Settings adaptive layouts preserved).
+
+---
+
+## 4. Manual Verification Checklist (Interactive Desktop Required)
+
+1. **Primary Display Start**:
+   - Launch SwitchCast.
+   - Select an available window source for Preview.
+   - Click "Start Presenting".
+   - Verify Presentation Output window appears on top of MainWindow.
+   - Verify SwitchDeck dock opens at the bottom/top of the screen.
+2. **Second Monitor Presentation**:
+   - Connect secondary display.
+   - Move or target Presentation Output window to monitor 2.
+   - Verify presentation outputs cleanly while SwitchDeck remains on the active presenter screen.
+3. **DPI Scaling (100%, 125%, 150%)**:
+   - Change Windows display scaling between 100%, 125%, and 150%.
+   - Verify presentation output window and SwitchDeck dock rescale smoothly without clipping.
+4. **Stop Presenting Lifecycle**:
+   - Click "Stop Presenting" in SwitchDeck or Dashboard.
+   - Verify presentation output window and presenter windows (SwitchDeck) close cleanly.
+   - Verify MainWindow is restored to foreground.
+5. **Background Music Continuity**:
+   - Start music playback.
+   - Start and stop presentation repeatedly.
+   - Verify background music continues playing without stutter, restart, or mute.

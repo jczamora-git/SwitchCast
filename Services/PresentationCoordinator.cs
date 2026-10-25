@@ -6,6 +6,8 @@ using SwitchCast.Services.Capture;
 using SwitchCast.Services.Media;
 using SwitchCast.Services.PowerPoint;
 using SwitchCast.Services.Camera;
+using SwitchCast.Services.Presenter;
+using SwitchCast.Models.Presenter;
 using Windows.Graphics.Imaging;
 
 namespace SwitchCast.Services;
@@ -312,6 +314,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             else
             {
                 targetSource = _presentationStateService.SelectedSources.FirstOrDefault(s => s.IsAvailable) ??
+                               _captureCoordinator.CurrentPreviewSource ??
                                _presentationStateService.ActiveSource;
             }
         }
@@ -475,6 +478,11 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
 
             _presentationStateService.SetActiveSource(targetSource);
             _presentationStateService.SetSelectedSource(targetSource);
+            if (!_presentationStateService.SelectedSources.Any(s => s.Id == targetSource.Id))
+            {
+                _presentationStateService.AddSelectedSource(targetSource);
+            }
+
             if (SwitchMode == PresenterSwitchMode.ActiveAndLive)
             {
                 if (targetSource is WindowSource)
@@ -495,6 +503,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                     _presentationStateService.SetForegroundSource(null);
                 }
             }
+
             if (targetSource is not CameraSource)
             {
                 _presentationStateService.SetStatus(PresentationStatus.Active);
@@ -502,7 +511,14 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
 
             if (_settingsService?.CurrentSettings.AutoOpenPresenterDock != false)
             {
-                _presenterDockService?.ShowDock();
+                if (_presenterWindowCoordinator is not null)
+                {
+                    _presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck);
+                }
+                else
+                {
+                    _presenterDockService?.ShowDock();
+                }
             }
 
             _performanceMetricsService?.RecordPresentationStartup(startupSw.Elapsed.TotalMilliseconds);

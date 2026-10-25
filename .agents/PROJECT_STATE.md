@@ -1,16 +1,16 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `73d78b8`
+- **Verified-after-commit**: `66ccff5`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat 73d78b8..HEAD -- . ':!.agents' ':!docs'` returns empty.
-If code changes exist beyond `73d78b8`, inspect only the commit titles via `git log 73d78b8..HEAD --oneline`.
+This digest is fresh if `git diff --stat 66ccff5..HEAD -- . ':!.agents' ':!docs'` returns empty.
+If code changes exist beyond `66ccff5`, inspect only the commit titles via `git log 66ccff5..HEAD --oneline`.
 
 ## 2. Version & Test Status
 - **Version**: `SwitchCast.csproj` states `1.5.1`; previous `PROJECT_STATE.md` claimed `v1.5.5` (**UNRESOLVED — owner decides**).
-- **Test Status**: **575 passed, 0 failed, 0 skipped (100%)** verified at commit `73d78b8` (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Test Status**: **581 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
 - **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic.
@@ -34,11 +34,11 @@ Run commands sequentially; wait for actual exit results before proceeding:
 
 ## 6. Code Map (Verified Paths)
 - `SwitchCast.csproj` — Single unpackaged WinUI 3 desktop application (`win-x64`, .NET 8.0).
-- `Models/` — Data contracts, hotkeys, settings, music playlists (`Models/Music/`, `Models/Annotations/`).
+- `Models/` — Data contracts, hotkeys, settings, music playlists (`Models/Music/`, `Models/Annotations/`, `Models/Presenter/`).
 - `Services/` — Platform, capture, coordinator, positioning (`Services/Presenter/`, `Services/Annotations/`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `DashboardViewModel.cs`).
 - `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `MusicLibraryPage.xaml`).
-- `SwitchCast.Tests/` — 575 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `SwitchCast.Tests/` — 581 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).

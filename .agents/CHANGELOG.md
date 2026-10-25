@@ -1,4 +1,4 @@
-﻿# SWITCHCAST — DEVELOPMENT CHANGELOG
+# SWITCHCAST — DEVELOPMENT CHANGELOG
 
 All notable changes to the SwitchCast development harness and codebase will be documented in this file.
 
@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
 ---
+## [Unreleased — Presentation Start, SwitchDeck Coordination & Window Activation] - 2026-10-26
+
+### Fixed (fix / presentation / presenter-dock / window-activation)
+- **Authoritative Start Source & Preview Fallback (`ViewModels/DashboardViewModel.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Resolved regression where starting presentation silently bailed out when preview source was active but unqueued; now falls back to preview source and registers it in `SelectedSources`.
+  - Updated `CanStartPresentation` and `StartPresentingTooltip` to reflect preview source readiness.
+- **SwitchDeck Auto-Open Coordination (`ViewModels/DashboardViewModel.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Replaced direct `_dockService.ShowDock()` bypasses with `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)`, restoring minimized/auto-hidden dock states reliably.
+- **Presentation Output Z-Order Elevation (`Services/Win32WindowActivationService.cs`)**:
+  - Added `SetWindowPos(hWnd, HWND_TOP, ...)` in `ActivateWindow` to reliably elevate the presentation output window above the expanded main window in Z-order.
+
 ## [Unreleased — MainWindow Sizing, Dashboard Cleanup & Page Layouts] - 2026-10-26
 
 ### Fixed (fix / ui / mainwindow / sizing / layout)
