@@ -7,13 +7,29 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.3
-- **Overall Status**: **Built, Packaged & Verified v1.5.3 (Live Application Annotation Fix: Draw Directly Over Demonstrated Application Windows [VS Code, Chrome, etc.], Background Alpha=1 Hit-Test Interception in Draw Mode, Click-Through WS_EX_TRANSPARENT & Alpha=0 in Pointer Mode, Immediate Mode Redraw, Static Ref-Counted GDI+ Lifecycle, WDA_EXCLUDEFROMCAPTURE Dual-Surface Sync with Presentation Output, 549 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T20:02:00+08:00 (UTC+8)
+- **Current Version**: v1.5.4
+- **Overall Status**: **Built, Packaged & Verified v1.5.4 (UI Pass: SwitchDeck Width & Music Window Size: Standard SwitchDeck width increased to 1080 DIPs to accommodate Presentation, Tools, and Navigation all expanded simultaneously without clipping Close (X); responsive ellipsis text-trimming; dynamic toolbar measurement fallback; dock-centered reveal trigger alignment; Music Player locked to single fixed 360x420 DIPs window across both Now Playing and Playlists views with scrollable playlist queue; 559 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T21:05:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
+
+- [x] **SwitchCast UI Pass: SwitchDeck Width & Music Window Size (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **A. SwitchDeck Width & Expanded Group Clipping Fix**:
+    - Increased standard dock width from 860 DIPs to 1080 DIPs (`StandardDockWidthDip`), accommodating Presentation, Tools, and Navigation groups all expanded simultaneously on standard desktops (100%, 125%, 150% DPI) without clipping the rightmost window controls (Hide and Close 'X').
+    - Implemented dynamic measurement fallback (`CalculateDesiredDockWidthDip()`) to safely expand if contextual controls or long content exceed 1080 DIPs, while keeping width steady at 1080 DIPs during normal toggles to prevent resize loops, repositioning, and jitter.
+    - Updated `WM_GETMINMAXINFO` to dynamically clamp using active calculated width (`_currentDockWidthDip * scale`) and work area bounds.
+    - Made `ExpandedSourceButton` responsive via an internal 3-column `Grid` with `TextTrimming="CharacterEllipsis"` on the source title so on constrained or narrow displays the title trims cleanly before window controls can be clipped.
+    - Updated `ShowTriggerAtTopEdge()` so the top-edge reveal trigger aligns horizontally with the center of the dock (`dockCenterX = _userPreferredX + _appWindow.Size.Width / 2`) whether default-centered or user-moved, clamped within the work area.
+  - **B. Music Player Single Fixed Size (360 x 420 DIPs)**:
+    - Standardized Music Player window to one consistent fixed size (`360 x 420` DIPs: `FixedMusicWindowWidthDip` = 360.0, `FixedMusicWindowHeightDip` = 420.0) for both Now Playing and Playlists & Tracks views.
+    - Completely removed `ApplyViewModeSizing()` window resize calls (`AppWindow.Resize`) on view transitions. Switching views causes zero visible window resizing and leaves user-resizable sizing disabled.
+    - Locked native `WM_GETMINMAXINFO` min/max track sizes strictly to `360 x 420` DIPs scaled to current DPI.
+    - Added responsive display change handling (`WM_DISPLAYCHANGE`) to safely reposition the fixed window within the monitor work area upon monitor disconnect or resolution change.
+    - Designed scrollable "CURRENT PLAYLIST QUEUE" (`ActivePlaylistTracks`) in `MainPlayerGrid` to utilize the 420 DIP height elegantly without dead space, while `PlaylistViewGrid` scrolls all default and custom playlists in the same fixed frame.
+    - Preserved shared `IBackgroundMusicService`, continuous playback, volume, shuffle, repeat, and progress without recreation or interruption.
+  - **Verification**: 559 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
 
 - [x] **SwitchCast Live Application Annotation Fix (Feature Branch `feature/modular-presenter-workspace`)**:
   - **Direct Desktop Application Window Annotation**:

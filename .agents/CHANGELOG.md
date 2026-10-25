@@ -7,6 +7,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — SwitchDeck Width & Music Window Size Pass] - 2026-10-25
+
+### Fixed (fix / ui / presenter / dock / music)
+- **SwitchDeck Sizing & Expanded Group Control Clipping (`Views/PresenterDockWindow.xaml`, `Views/PresenterDockWindow.xaml.cs`)**:
+  - Increased standard dock width from 860 DIPs to 1080 DIPs (`StandardDockWidthDip = 1080.0;`), accommodating Presentation, Tools, and Navigation groups all expanded simultaneously without clipping Stop & Close (X) or Hide (-).
+  - Implemented dynamic measurement fallback `CalculateDesiredDockWidthDip()` measuring `PrimaryToolbarGrid` to expand when contextual video controls or long titles require extra space.
+  - Locked dock width to 1080 DIPs during standard group toggle combinations, eliminating resize loops, repositioning jumps, and jitter.
+  - Updated `WM_GETMINMAXINFO` to clamp window min/max track sizes dynamically based on active calculated width (`_currentDockWidthDip * scale`) and work area width.
+  - Replaced internal `StackPanel` in `ExpandedSourceButton` with a 3-column `Grid` and `TextTrimming="CharacterEllipsis"` on the source title so that on narrow screens the source title trims gracefully before window controls can be clipped.
+  - Aligned top-edge reveal trigger horizontally with the center of the dock (`dockCenterX = _userPreferredX + _appWindow.Size.Width / 2`) in both default and user-moved positions.
+- **Music Player Single Fixed Size Viewport (`Views/MusicPlayerWindow.xaml`, `Views/MusicPlayerWindow.xaml.cs`, `ViewModels/MusicPlayerWindowViewModel.cs`)**:
+  - Standardized Music Player window to one fixed size (`360 x 420` DIPs: `FixedMusicWindowWidthDip = 360.0;`, `FixedMusicWindowHeightDip = 420.0;`) for both Now Playing and Playlists & Tracks views.
+  - Removed `ApplyViewModeSizing()` and all `AppWindow.Resize` calls on view transitions, eliminating visible window size jumps.
+  - Locked native `WM_GETMINMAXINFO` min/max track sizes strictly to `360 x 420` DIPs scaled to current DPI.
+  - Added `WM_DISPLAYCHANGE` handler ensuring the fixed window safely repositions inside the nearest monitor work area if a monitor disconnects or resolution changes.
+  - Added scrollable "CURRENT PLAYLIST QUEUE" (`ActivePlaylistTracks`) to `MainPlayerGrid` (Row 5) to fill the 420 DIP height elegantly without dead space, while `PlaylistViewGrid` (Row 1) scrolls all playlists and tracks in the same fixed frame.
+  - Preserved continuous audio playback, shared `IBackgroundMusicService`, volume, shuffle, repeat, and progress uninterrupted across view navigation.
+
+### Added (test / ui / tests)
+- **Automated Tests (`SwitchCast.Tests/Services/PresenterDockSizingTests.cs`, `SwitchCast.Tests/Services/MusicPlayerWindowSyncTests.cs`)**:
+  - Added unit tests for standard SwitchDeck dimensions (1080x38 DIPs) and Music Player fixed dimensions (360x420 DIPs).
+  - Added tests verifying all three groups can be expanded simultaneously.
+  - Added tests for rapid group toggles preserving state integrity without exceptions.
+  - Added tests for DPI scaling arithmetic at 100%, 125%, 150%, and 200% DPI.
+  - Added tests for reveal trigger horizontal center alignment arithmetic.
+  - Added tests for `ActivePlaylistEmptyVisibility` in `MusicPlayerWindowSyncTests.cs`.
+  - 559 total automated tests passing 100%.
+
 ## [Unreleased — Live Application Annotation Fix] - 2026-10-25
 
 ### Fixed (fix / annotations / desktop / input / hit-test)

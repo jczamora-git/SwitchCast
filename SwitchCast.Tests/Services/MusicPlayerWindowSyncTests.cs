@@ -238,5 +238,33 @@ public class MusicPlayerWindowSyncTests
 
         _musicServiceMock.Verify(m => m.PlayTrackAsync(track), Times.Once);
     }
+
+    [Fact]
+    public void ActivePlaylistEmptyVisibility_ReflectsTrackPresence()
+    {
+        var emptyPlaylist = new MusicPlaylist { Name = "Empty", Tracks = new System.Collections.ObjectModel.ObservableCollection<MusicTrack>() };
+        _musicServiceMock.SetupGet(m => m.CurrentPlaylist).Returns(emptyPlaylist);
+
+        using var vm = CreateViewModel();
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.ActivePlaylistEmptyVisibility);
+        Assert.Empty(vm.ActivePlaylistTracks);
+
+        var populatedPlaylist = new MusicPlaylist
+        {
+            Name = "Populated",
+            Tracks = new System.Collections.ObjectModel.ObservableCollection<MusicTrack>
+            {
+                new MusicTrack { Id = "1", Title = "Intro Track", Duration = TimeSpan.FromSeconds(60) }
+            }
+        };
+        _musicServiceMock.SetupGet(m => m.CurrentPlaylist).Returns(populatedPlaylist);
+
+        // Notify playlist change
+        _musicServiceMock.Raise(m => m.PlaylistChanged += null, EventArgs.Empty);
+
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.ActivePlaylistEmptyVisibility);
+        Assert.Single(vm.ActivePlaylistTracks);
+    }
 }
+
 

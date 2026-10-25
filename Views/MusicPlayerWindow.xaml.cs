@@ -22,9 +22,8 @@ namespace SwitchCast.Views;
 /// </summary>
 public sealed partial class MusicPlayerWindow : Window
 {
-    private const double FixedPlayerWidthDip = 320.0;
-    private const double NowPlayingHeightDip = 190.0;
-    private const double PlaylistViewHeightDip = 265.0;
+    public const double FixedMusicWindowWidthDip = 360.0;
+    public const double FixedMusicWindowHeightDip = 420.0;
     private static PointInt32? _lastSessionPosition;
 
     private AppWindow? _appWindow;
@@ -121,9 +120,8 @@ public sealed partial class MusicPlayerWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
-        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
-        int widthPx = (int)Math.Round(FixedPlayerWidthDip * scale);
-        int heightPx = (int)Math.Round(targetHeightDip * scale);
+        int widthPx = (int)Math.Round(FixedMusicWindowWidthDip * scale);
+        int heightPx = (int)Math.Round(FixedMusicWindowHeightDip * scale);
         _appWindow?.Resize(new SizeInt32(widthPx, heightPx));
 
         EnsureWindowInWorkArea(widthPx, heightPx);
@@ -138,25 +136,10 @@ public sealed partial class MusicPlayerWindow : Window
     {
         if (e.PropertyName == nameof(MusicPlayerWindowViewModel.IsPlaylistView))
         {
-            DispatcherQueue.TryEnqueue(ApplyViewModeSizing);
+            // The music player uses one fixed size for both views (no AppWindow.Resize).
+            // Only update non-client pointer regions to switch caption area between views.
+            DispatcherQueue.TryEnqueue(UpdateNonClientRegions);
         }
-    }
-
-    private void ApplyViewModeSizing()
-    {
-        if (_isClosed || _isWindowHidden || WindowHandle == IntPtr.Zero || _appWindow is null) return;
-
-        uint dpi = GetDpiForWindow(WindowHandle);
-        if (dpi == 0) dpi = 96;
-        double scale = dpi / 96.0;
-
-        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
-        int widthPx = (int)Math.Round(FixedPlayerWidthDip * scale);
-        int heightPx = (int)Math.Round(targetHeightDip * scale);
-
-        _appWindow.Resize(new SizeInt32(widthPx, heightPx));
-        EnsureWindowInWorkArea(widthPx, heightPx);
-        UpdateNonClientRegions();
     }
 
     private void OnHideClicked(object sender, RoutedEventArgs e)
@@ -221,9 +204,8 @@ public sealed partial class MusicPlayerWindow : Window
         if (dpi == 0) dpi = 96;
         double scale = dpi / 96.0;
 
-        double targetHeightDip = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
-        int pixelWidth = (int)Math.Round(FixedPlayerWidthDip * scale);
-        int pixelHeight = (int)Math.Round(targetHeightDip * scale);
+        int pixelWidth = (int)Math.Round(FixedMusicWindowWidthDip * scale);
+        int pixelHeight = (int)Math.Round(FixedMusicWindowHeightDip * scale);
 
         _appWindow.Resize(new SizeInt32(pixelWidth, pixelHeight));
 
@@ -374,11 +356,8 @@ public sealed partial class MusicPlayerWindow : Window
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
-            double targetWidth = FixedPlayerWidthDip;
-            double targetHeight = ViewModel.IsPlaylistView ? PlaylistViewHeightDip : NowPlayingHeightDip;
-
-            int pxW = (int)Math.Round(targetWidth * scale);
-            int pxH = (int)Math.Round(targetHeight * scale);
+            int pxW = (int)Math.Round(FixedMusicWindowWidthDip * scale);
+            int pxH = (int)Math.Round(FixedMusicWindowHeightDip * scale);
 
             var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
             mmi.ptMinTrackSize.x = pxW;
@@ -387,6 +366,17 @@ public sealed partial class MusicPlayerWindow : Window
             mmi.ptMaxTrackSize.y = pxH;
             Marshal.StructureToPtr(mmi, lParam, false);
             return IntPtr.Zero;
+        }
+
+        const uint WM_DISPLAYCHANGE = 0x007E;
+        if (uMsg == WM_DISPLAYCHANGE)
+        {
+            uint dpi = GetDpiForWindow(hWnd);
+            if (dpi == 0) dpi = 96;
+            double scale = dpi / 96.0;
+            int widthPx = (int)Math.Round(FixedMusicWindowWidthDip * scale);
+            int heightPx = (int)Math.Round(FixedMusicWindowHeightDip * scale);
+            EnsureWindowInWorkArea(widthPx, heightPx);
         }
 
         return DefSubclassProc(hWnd, uMsg, wParam, lParam);

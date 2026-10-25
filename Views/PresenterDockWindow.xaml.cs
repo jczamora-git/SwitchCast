@@ -23,8 +23,8 @@ namespace SwitchCast.Views;
 /// </summary>
 public sealed partial class PresenterDockWindow : Window
 {
-    private const double DockWidthDip = 860.0;
-    private const double DockHeightDip = 38.0;
+    public const double StandardDockWidthDip = 1080.0;
+    public const double DockHeightDip = 38.0;
 
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOMOVE = 0x0002;
@@ -49,6 +49,7 @@ public sealed partial class PresenterDockWindow : Window
     private bool _hasUserPreferredPosition;
     private int _userPreferredX;
     private int _userPreferredY;
+    private double _currentDockWidthDip = StandardDockWidthDip;
     private bool _nonClientRegionsPending;
 
     public PresenterDockWindow()
@@ -175,7 +176,19 @@ public sealed partial class PresenterDockWindow : Window
         {
             int triggerW = (int)Math.Round(120.0 * scale);
             int triggerH = (int)Math.Round(20.0 * scale);
-            int triggerX = info.rcWork.Left + ((info.rcWork.Right - info.rcWork.Left) - triggerW) / 2;
+            int triggerX;
+
+            if (_hasUserPreferredPosition && _appWindow is not null)
+            {
+                int dockCenterX = _userPreferredX + _appWindow.Size.Width / 2;
+                triggerX = dockCenterX - triggerW / 2;
+                triggerX = Math.Clamp(triggerX, info.rcWork.Left, info.rcWork.Right - triggerW);
+            }
+            else
+            {
+                triggerX = info.rcWork.Left + ((info.rcWork.Right - info.rcWork.Left) - triggerW) / 2;
+            }
+
             int triggerY = info.rcWork.Top;
 
             _triggerWindow.Show(triggerX, triggerY, triggerW, triggerH);
@@ -183,6 +196,31 @@ public sealed partial class PresenterDockWindow : Window
     }
 
     /// <summary>
+    /// Calculates the required dock width in DIPs to fully accommodate all visible/expanded tool groups
+    /// without clipping any controls, ensuring at least StandardDockWidthDip.
+    /// </summary>
+    public double CalculateDesiredDockWidthDip()
+    {
+        double width = StandardDockWidthDip;
+
+        if (PrimaryToolbarGrid is not null)
+        {
+            try
+            {
+                PrimaryToolbarGrid.Measure(new Windows.Foundation.Size(double.PositiveInfinity, DockHeightDip));
+                double measured = PrimaryToolbarGrid.DesiredSize.Width + 16.0;
+                if (measured > width)
+                {
+                    width = measured;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return width;
+    }
     /// Helper method for XAML compiled binding: maps boolean to Visibility.
     /// </summary>
     public static Visibility BoolToVis(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -372,7 +410,10 @@ public sealed partial class PresenterDockWindow : Window
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
-            int pixelWidth = (int)Math.Round(DockWidthDip * scale);
+            double desiredDip = CalculateDesiredDockWidthDip();
+            _currentDockWidthDip = desiredDip;
+
+            int pixelWidth = (int)Math.Round(_currentDockWidthDip * scale);
             int pixelHeight = (int)Math.Round(DockHeightDip * scale);
 
             var hMonitor = MonitorFromWindow(WindowHandle, MONITOR_DEFAULTTONEAREST);
@@ -524,10 +565,21 @@ public sealed partial class PresenterDockWindow : Window
             e.PropertyName == nameof(ViewModel.IsNavigationGroupExpanded) ||
             e.PropertyName == nameof(ViewModel.ContextualGroupVisibility) ||
             e.PropertyName == nameof(ViewModel.PowerPointRowVisibility) ||
-            e.PropertyName == nameof(ViewModel.VideoPlaybackRowVisibility))
+            e.PropertyName == nameof(ViewModel.VideoPlaybackRowVisibility) ||
+            e.PropertyName == nameof(ViewModel.ActiveSourceTitle))
         {
             _nonClientRegionsPending = true;
             DockCardBorder?.InvalidateArrange();
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                double desired = CalculateDesiredDockWidthDip();
+                if (Math.Abs(desired - _currentDockWidthDip) > 1.0)
+                {
+                    _currentDockWidthDip = desired;
+                    ApplyWindowSizingAndPosition(initialCenter: false);
+                }
+            });
         }
     }
 
@@ -708,7 +760,7 @@ public sealed partial class PresenterDockWindow : Window
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;
 
-            int pxW = (int)Math.Round(DockWidthDip * scale);
+            int pxW = (int)Math.Round(_currentDockWidthDip * scale);
             int pxH = (int)Math.Round(DockHeightDip * scale);
 
             var hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);

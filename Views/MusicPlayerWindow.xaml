@@ -70,6 +70,10 @@
                         <RowDefinition Height="Auto" />
                         <!-- Transport & Volume Controls -->
                         <RowDefinition Height="Auto" />
+                        <!-- Current Playlist Queue Header -->
+                        <RowDefinition Height="Auto" />
+                        <!-- Current Playlist Queue Scrollable Tracks -->
+                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
                     <!-- Row 0: Window Header -->
@@ -205,6 +209,86 @@
                                     VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
+
+                    <!-- Row 4: Queue Section Header -->
+                    <Grid Grid.Row="4" Margin="0,4,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="CURRENT PLAYLIST QUEUE"
+                                   FontSize="9"
+                                   FontWeight="Bold"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{x:Bind ViewModel.PlaylistName, Mode=OneWay}"
+                                   FontSize="9"
+                                   FontStyle="Italic"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Row 5: Queue Tracks Container (Scrollable within fixed 360x420 window) -->
+                    <Border Grid.Row="5"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="6,4">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="0,0,4,0">
+                            <StackPanel Spacing="2">
+                                <!-- Empty state for current playlist -->
+                                <TextBlock Text="No tracks in current playlist queue. Click the playlist icon above to view and add music."
+                                           FontSize="9"
+                                           FontStyle="Italic"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                           Margin="4,6"
+                                           TextWrapping="Wrap"
+                                           Visibility="{x:Bind ViewModel.ActivePlaylistEmptyVisibility, Mode=OneWay}" />
+
+                                <!-- Active Playlist Tracks -->
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.ActivePlaylistTracks, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="music:MusicTrack">
+                                            <Button Style="{StaticResource TrackItemButtonStyle}"
+                                                    Click="OnTrackClicked"
+                                                    Tag="{x:Bind}">
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <FontIcon Grid.Column="0"
+                                                              Glyph="&#xE768;"
+                                                              FontSize="8"
+                                                              Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{x:Bind Title}"
+                                                               FontSize="10"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxLines="1"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{x:Bind FormattedDuration}"
+                                                               FontSize="9"
+                                                               FontFamily="Consolas"
+                                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
                 </Grid>
 
                 <!-- B. PLAYLIST VIEW (Switched in same fixed window) -->

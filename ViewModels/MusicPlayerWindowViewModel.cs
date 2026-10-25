@@ -176,6 +176,9 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
 
     public IEnumerable<MusicTrack> ActivePlaylistTracks => _musicService.CurrentPlaylist?.Tracks ?? Enumerable.Empty<MusicTrack>();
 
+    public Microsoft.UI.Xaml.Visibility ActivePlaylistEmptyVisibility =>
+        (!ActivePlaylistTracks.Any()) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
     [RelayCommand]
     public void SelectPlaylist(MusicPlaylist? playlist)
     {
@@ -274,6 +277,7 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UserPlaylists));
         OnPropertyChanged(nameof(ActivePlaylist));
         OnPropertyChanged(nameof(ActivePlaylistTracks));
+        OnPropertyChanged(nameof(ActivePlaylistEmptyVisibility));
     }
 
     [RelayCommand]
@@ -389,6 +393,7 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(PositionSeconds));
             OnPropertyChanged(nameof(PositionText));
             OnPropertyChanged(nameof(ActivePlaylistTracks));
+            OnPropertyChanged(nameof(ActivePlaylistEmptyVisibility));
         });
     }
 
@@ -403,6 +408,7 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(UserPlaylists));
             OnPropertyChanged(nameof(ActivePlaylist));
             OnPropertyChanged(nameof(ActivePlaylistTracks));
+            OnPropertyChanged(nameof(ActivePlaylistEmptyVisibility));
         });
     }
 
