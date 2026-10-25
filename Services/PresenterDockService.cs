@@ -18,6 +18,8 @@ public sealed class PresenterDockService : IPresenterDockService
 
     public IntPtr DockWindowHandle => _window?.WindowHandle ?? IntPtr.Zero;
 
+    public IntPtr ActiveMenuWindowHandle => _window?.ActiveMenuWindowHandle ?? IntPtr.Zero;
+
     public event EventHandler? DockOpened;
     public event EventHandler? DockClosed;
     public event EventHandler? DockMinimized;

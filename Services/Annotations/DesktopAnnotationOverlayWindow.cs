@@ -52,10 +52,12 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
     private const string WindowClassName = "SwitchCast_DesktopAnnotationOverlay";
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, DesktopAnnotationOverlayWindow> s_instances = new();
+    private static readonly WNDPROC s_staticWndProc = StaticWndProc;
+
     private readonly IAnnotationService _annotationService;
     private readonly Func<int, int, bool> _isPointInPresenterWindow;
     private readonly Action _onRequestExitDrawMode;
-    private readonly WNDPROC _wndProc;
 
     private IntPtr _hwnd = IntPtr.Zero;
     private IntPtr _crosshairCursor = IntPtr.Zero;
@@ -89,7 +91,6 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
         _annotationService = annotationService ?? throw new ArgumentNullException(nameof(annotationService));
         _isPointInPresenterWindow = isPointInPresenterWindow ?? throw new ArgumentNullException(nameof(isPointInPresenterWindow));
         _onRequestExitDrawMode = onRequestExitDrawMode ?? throw new ArgumentNullException(nameof(onRequestExitDrawMode));
-        _wndProc = WndProc;
 
         InitGdiplus();
         RegisterAndCreateWindow();
@@ -122,7 +123,7 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
             {
                 cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
                 style = 0x0003, // CS_HREDRAW | CS_VREDRAW
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_staticWndProc),
                 hInstance = hInstance,
                 hCursor = _arrowCursor,
                 lpszClassName = WindowClassName
@@ -147,6 +148,7 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
         if (_hwnd != IntPtr.Zero)
         {
+            s_instances[_hwnd] = this;
             // Exclude from Windows Graphics Capture so source window capture doesn't capture overlay
             ApplyCaptureExclusion();
         }
@@ -496,10 +498,20 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
                 return IntPtr.Zero;
 
             case WM_DESTROY:
+                s_instances.TryRemove(hWnd, out _);
                 _hwnd = IntPtr.Zero;
                 return IntPtr.Zero;
         }
 
+        return DefWindowProc(hWnd, uMsg, wParam, lParam);
+    }
+
+    private static IntPtr StaticWndProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam)
+    {
+        if (s_instances.TryGetValue(hWnd, out var instance))
+        {
+            return instance.WndProc(hWnd, uMsg, wParam, lParam);
+        }
         return DefWindowProc(hWnd, uMsg, wParam, lParam);
     }
 
@@ -517,6 +529,7 @@ public sealed class DesktopAnnotationOverlayWindow : IDisposable
 
             if (_hwnd != IntPtr.Zero)
             {
+                s_instances.TryRemove(_hwnd, out _);
                 DestroyWindow(_hwnd);
                 _hwnd = IntPtr.Zero;
             }

@@ -190,9 +190,15 @@ public sealed partial class MusicPlayerWindow : Window
             var windowSize = _appWindow?.Size ?? new SizeInt32(0, 0);
             if (windowSize.Width <= 0 || windowSize.Height <= 0) return;
 
-            // Set top header drag title area as caption drag region
-            var transform = HeaderDragArea.TransformToVisual(null);
-            var headerBounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, HeaderDragArea.ActualWidth, HeaderDragArea.ActualHeight));
+            // Choose drag area depending on whether PlaylistView or MainPlayerGrid is visible
+            FrameworkElement? dragArea = ViewModel.IsPlaylistView ? PlaylistHeaderDragArea : HeaderDragArea;
+            if (dragArea == null || dragArea.ActualWidth <= 0 || dragArea.ActualHeight <= 0)
+            {
+                return;
+            }
+
+            var transform = dragArea.TransformToVisual(null);
+            var headerBounds = transform.TransformBounds(new Windows.Foundation.Rect(0, 0, dragArea.ActualWidth, dragArea.ActualHeight));
 
             var headerRect = new RectInt32(
                 (int)Math.Round(headerBounds.X * scale),
@@ -303,15 +309,29 @@ public sealed partial class MusicPlayerWindow : Window
 
     private void OnTrackClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is MusicTrack track)
+        var track = (sender as FrameworkElement)?.Tag as MusicTrack
+            ?? (sender as FrameworkElement)?.DataContext as MusicTrack;
+        if (track != null)
         {
             _ = ViewModel.PlayTrack(track);
         }
     }
 
+    private void OnSelectPlaylistClicked(object sender, RoutedEventArgs e)
+    {
+        var playlist = (sender as FrameworkElement)?.Tag as MusicPlaylist
+            ?? (sender as FrameworkElement)?.DataContext as MusicPlaylist;
+        if (playlist != null)
+        {
+            ViewModel.SelectPlaylist(playlist);
+        }
+    }
+
     private void OnDeletePlaylistClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is MusicPlaylist playlist)
+        var playlist = (sender as FrameworkElement)?.Tag as MusicPlaylist
+            ?? (sender as FrameworkElement)?.DataContext as MusicPlaylist;
+        if (playlist != null)
         {
             _ = ViewModel.DeletePlaylist(playlist);
         }
@@ -348,6 +368,8 @@ public sealed partial class MusicPlayerWindow : Window
 
         if (uMsg == WM_GETMINMAXINFO)
         {
+            DefSubclassProc(hWnd, uMsg, wParam, lParam);
+
             uint dpi = GetDpiForWindow(hWnd);
             if (dpi == 0) dpi = 96;
             double scale = dpi / 96.0;

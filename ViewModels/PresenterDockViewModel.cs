@@ -580,6 +580,14 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyMediaProperties();
     }
 
+    public void SetSwitchMode(PresenterSwitchMode targetMode)
+    {
+        _presentationStateService.SetSwitchMode(targetMode);
+        _settingsService.CurrentSettings.SwitchMode = targetMode;
+        NotifyModeProperties();
+        _ = _settingsService.SaveSettingsAsync();
+    }
+
     [RelayCommand]
     public async Task SetSwitchModeAsync(object? parameter)
     {
@@ -599,9 +607,8 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
 
         _presentationStateService.SetSwitchMode(targetMode);
         _settingsService.CurrentSettings.SwitchMode = targetMode;
-        await _settingsService.SaveSettingsAsync();
-
         NotifyModeProperties();
+        await _settingsService.SaveSettingsAsync();
     }
 
     [RelayCommand]
@@ -961,6 +968,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyAnnotationProperties();
         NotifyPresentationGroupProperties();
         NotifyToolsGroupProperties();
+        NotifyNavigationGroupProperties();
         OnPropertyChanged(nameof(ContextualGroupVisibility));
         OnPropertyChanged(nameof(ShowPresentationCursor));
         OnPropertyChanged(nameof(PresentationCursorGlyph));
@@ -1323,6 +1331,39 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ToolsGroupChevronGlyph));
         OnPropertyChanged(nameof(ToolsGroupHeaderTooltip));
         OnPropertyChanged(nameof(ToolsGroupIndicatorVisibility));
+    }
+
+    private bool _isNavigationGroupExpanded = false;
+    public bool IsNavigationGroupExpanded
+    {
+        get => _isNavigationGroupExpanded;
+        set
+        {
+            if (SetProperty(ref _isNavigationGroupExpanded, value))
+            {
+                NotifyNavigationGroupProperties();
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void ToggleNavigationGroup()
+    {
+        IsNavigationGroupExpanded = !IsNavigationGroupExpanded;
+    }
+
+    public Visibility NavigationExpandedVisibility => IsNavigationGroupExpanded ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NavigationCollapsedVisibility => IsNavigationGroupExpanded ? Visibility.Collapsed : Visibility.Visible;
+    public string NavigationGroupChevronGlyph => IsNavigationGroupExpanded ? "\uE70E" : "\uE70D";
+    public string NavigationGroupHeaderTooltip => IsNavigationGroupExpanded ? "Collapse Navigation Controls" : "Expand Navigation Controls";
+
+    public void NotifyNavigationGroupProperties()
+    {
+        OnPropertyChanged(nameof(IsNavigationGroupExpanded));
+        OnPropertyChanged(nameof(NavigationExpandedVisibility));
+        OnPropertyChanged(nameof(NavigationCollapsedVisibility));
+        OnPropertyChanged(nameof(NavigationGroupChevronGlyph));
+        OnPropertyChanged(nameof(NavigationGroupHeaderTooltip));
     }
 
     public Visibility ContextualGroupVisibility => (IsActiveSourcePowerPoint || IsActiveSourceVideo) ? Visibility.Visible : Visibility.Collapsed;

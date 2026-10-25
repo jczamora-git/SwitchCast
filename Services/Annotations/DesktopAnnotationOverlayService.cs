@@ -299,11 +299,17 @@ public sealed class DesktopAnnotationOverlayService : IDesktopAnnotationOverlayS
 
     private bool IsPointInPresenterWindow(int screenX, int screenY)
     {
-        // Check SwitchDeck window
+        // Check SwitchDeck window and active popup menus
         if (_dockService.IsDockOpen && !_dockService.IsMinimized && !_dockService.IsAutoHidden)
         {
             var dockHwnd = _dockService.DockWindowHandle;
             if (dockHwnd != IntPtr.Zero && IsPointInHwnd(dockHwnd, screenX, screenY))
+            {
+                return true;
+            }
+
+            var menuHwnd = _dockService.ActiveMenuWindowHandle;
+            if (menuHwnd != IntPtr.Zero && IsPointInHwnd(menuHwnd, screenX, screenY))
             {
                 return true;
             }

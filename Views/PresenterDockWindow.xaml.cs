@@ -76,6 +76,8 @@ public sealed partial class PresenterDockWindow : Window
 
     public IntPtr WindowHandle { get; private set; }
 
+    public IntPtr ActiveMenuWindowHandle => _activeMenuWindow?.WindowHandle ?? IntPtr.Zero;
+
     internal bool IsClosingProgrammatically { get; set; }
 
     public bool IsMinimized => _isMinimized;
@@ -456,11 +458,6 @@ public sealed partial class PresenterDockWindow : Window
         ToggleMenuWindow(PresenterDockMenuType.SwitchMode, ExpandedModeButton);
     }
 
-    private void OnMoreOptionsClicked(object sender, RoutedEventArgs e)
-    {
-        ToggleMenuWindow(PresenterDockMenuType.MoreOptions, ExpandedMoreButton);
-    }
-
     private void ToggleMenuWindow(PresenterDockMenuType type, FrameworkElement anchor)
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
@@ -524,6 +521,7 @@ public sealed partial class PresenterDockWindow : Window
 
         if (e.PropertyName == nameof(ViewModel.IsPresentationGroupExpanded) ||
             e.PropertyName == nameof(ViewModel.IsToolsGroupExpanded) ||
+            e.PropertyName == nameof(ViewModel.IsNavigationGroupExpanded) ||
             e.PropertyName == nameof(ViewModel.ContextualGroupVisibility) ||
             e.PropertyName == nameof(ViewModel.PowerPointRowVisibility) ||
             e.PropertyName == nameof(ViewModel.VideoPlaybackRowVisibility))

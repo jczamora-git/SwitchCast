@@ -155,10 +155,10 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
     public IReadOnlyList<MusicPlaylist> Playlists => _musicService.Playlists;
 
     public IEnumerable<MusicPlaylist> DefaultPlaylists =>
-        Playlists.Where(p => p.IsDefault || p.Name.Equals("Default Playlist", StringComparison.OrdinalIgnoreCase));
+        Playlists.Where(p => p != null && (p.IsDefault || string.Equals(p.Name, "Default Playlist", StringComparison.OrdinalIgnoreCase)));
 
     public IEnumerable<MusicPlaylist> UserPlaylists =>
-        Playlists.Where(p => !p.IsDefault && !p.Name.Equals("Default Playlist", StringComparison.OrdinalIgnoreCase));
+        Playlists.Where(p => p != null && !p.IsDefault && !string.Equals(p.Name, "Default Playlist", StringComparison.OrdinalIgnoreCase));
 
     public MusicPlaylist? ActivePlaylist
     {
@@ -168,6 +168,8 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
             if (value is not null && value != _musicService.CurrentPlaylist)
             {
                 _musicService.SetActivePlaylist(value.Id);
+                UpdateActivePlaylistFlags();
+                NotifyPlaylistsUpdated();
             }
         }
     }
@@ -175,9 +177,25 @@ public partial class MusicPlayerWindowViewModel : ObservableObject, IDisposable
     public IEnumerable<MusicTrack> ActivePlaylistTracks => _musicService.CurrentPlaylist?.Tracks ?? Enumerable.Empty<MusicTrack>();
 
     [RelayCommand]
+    public void SelectPlaylist(MusicPlaylist? playlist)
+    {
+        if (playlist is not null)
+        {
+            _musicService.SetActivePlaylist(playlist.Id);
+            UpdateActivePlaylistFlags();
+            NotifyPlaylistsUpdated();
+        }
+    }
+
+    [RelayCommand]
     public void TogglePlaylistView()
     {
         IsPlaylistView = !IsPlaylistView;
+        if (IsPlaylistView)
+        {
+            UpdateActivePlaylistFlags();
+            NotifyPlaylistsUpdated();
+        }
     }
 
     [RelayCommand]

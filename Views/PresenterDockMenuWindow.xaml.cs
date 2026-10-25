@@ -92,7 +92,6 @@ public sealed partial class PresenterDockMenuWindow : Window
         // Hide all views first
         SourcesMenuPanel.Visibility = Visibility.Collapsed;
         ModeMenuPanel.Visibility = Visibility.Collapsed;
-        MoreMenuPanel.Visibility = Visibility.Collapsed;
         MusicMenuPanel.Visibility = Visibility.Collapsed;
 
         double desiredWidthDip;
@@ -133,26 +132,10 @@ public sealed partial class PresenterDockMenuWindow : Window
                 break;
 
             case PresenterDockMenuType.Music:
+            default:
                 MusicMenuPanel.Visibility = Visibility.Visible;
                 desiredWidthDip = 270.0;
                 desiredHeightDip = 350.0;
-                break;
-
-            case PresenterDockMenuType.MoreOptions:
-            default:
-                MoreMenuPanel.Visibility = Visibility.Visible;
-
-                desiredWidthDip = 260.0;
-                double baseHeight = 105.0;
-                if (_viewModel.IsActiveSourceVideo)
-                {
-                    baseHeight += 120.0;
-                }
-                if (_viewModel.PowerPointRowVisibility == Visibility.Visible)
-                {
-                    baseHeight += 60.0;
-                }
-                desiredHeightDip = baseHeight;
                 break;
         }
 
@@ -291,55 +274,20 @@ public sealed partial class PresenterDockMenuWindow : Window
 
     private void OnModeActiveAndLiveClicked(object sender, RoutedEventArgs e)
     {
-        _ = _viewModel.SetSwitchModeCommand.ExecuteAsync(PresenterSwitchMode.ActiveAndLive);
+        _viewModel.SetSwitchMode(PresenterSwitchMode.ActiveAndLive);
         CloseMenu();
     }
 
     private void OnModeActiveOnlyClicked(object sender, RoutedEventArgs e)
     {
-        _ = _viewModel.SetSwitchModeCommand.ExecuteAsync(PresenterSwitchMode.ActiveOnly);
+        _viewModel.SetSwitchMode(PresenterSwitchMode.ActiveOnly);
         CloseMenu();
     }
 
     private void OnModeLiveOnlyClicked(object sender, RoutedEventArgs e)
     {
-        _ = _viewModel.SetSwitchModeCommand.ExecuteAsync(PresenterSwitchMode.LiveOnly);
+        _viewModel.SetSwitchMode(PresenterSwitchMode.LiveOnly);
         CloseMenu();
-    }
-
-    private void OnStopPresentationClicked(object sender, RoutedEventArgs e)
-    {
-        _ = _viewModel.StopPresentationCommand.ExecuteAsync(null);
-        CloseMenu();
-    }
-
-    private void OnShowDashboardClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.ShowDashboardCommand.Execute(null);
-    }
-
-    private void OnShowOutputWindowClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.ShowOutputWindowCommand.Execute(null);
-    }
-
-    private void OnOpenDrawingToolsClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.OpenDrawingToolsCommand.Execute(null);
-    }
-
-    private void OnOpenMusicPlayerClicked(object sender, RoutedEventArgs e)
-    {
-        CloseMenu();
-        _viewModel.OpenMusicPlayerCommand.Execute(null);
-    }
-
-    private void OnToggleMuteClicked(object sender, RoutedEventArgs e)
-    {
-        _viewModel.ToggleMediaMuteCommand.Execute(null);
     }
 
     private void OnMusicSeekSliderPointerPressed(object sender, PointerRoutedEventArgs e)

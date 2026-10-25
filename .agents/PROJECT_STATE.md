@@ -7,13 +7,34 @@ This is the authoritative progress, state, and environmental tracking document f
 ## 1. EXECUTIVE SUMMARY
 
 - **Project**: SwitchCast
-- **Current Version**: v1.5.1
-- **Overall Status**: **Built, Packaged & Verified v1.5.1 (SwitchDeck Group Toggle & Control Refinement: Stable Text-Based Group Headers, Direct Main-Dock Source Mode Selector, Pointer Cursor Icon \uE8B0, Fullscreen in Presentation Group, More Menu Simplified, Music Player Clean Hide/Restore without Floating Badge, Modal Dialog Hosting via Standalone Window, Deferred Non-Client Passthrough Sizing on LayoutUpdated, 538 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
-- **Last Updated**: 2026-10-25T15:35:00+08:00 (UTC+8)
+- **Current Version**: v1.5.2
+- **Overall Status**: **Built, Packaged & Verified v1.5.2 (SwitchDeck Navigation & Music Playlist Stability Fix: Dedicated Collapsible Navigation Group, Redundant More Menu Removed, Synchronous Source Mode Selection with Overlay Click Exclusion, Music Player Playlist View Recursion & Null Safety Fix, 545 automated tests passing 100%, 0 build warnings/errors on Debug x64 and Release x64)**
+- **Last Updated**: 2026-10-25T16:52:00+08:00 (UTC+8)
 
 ---
 
 ## 2. FUNCTIONALITY STATUS
+
+- [x] **SwitchCast SwitchDeck Navigation & Music Playlist Stability Fix (Feature Branch `feature/modular-presenter-workspace`)**:
+  - **Navigation Group Replacing Redundant More Menu**:
+    - Replaced the More popup (`...`) with a dedicated collapsible third group on the SwitchDeck: `Navigation`.
+    - Final groups: `Presentation`, `Tools`, `Navigation`.
+    - Collapsed state: text-based header button `Navigation  ChevronDown` (`DockGroupHeaderButtonStyle`).
+    - Expanded state: `Navigation  ChevronUp` with direct action buttons: `Presentation Output` (`\uE714`) and `Control Dashboard` (`\uE80F`).
+    - Presentation Output opens/activates the existing output window without recreation or restart. Control Dashboard restores `MainWindow` without closing presenter windows or interrupting the presentation.
+    - Completely removed obsolete More button, `MoreMenuPanel`, and `PresenterDockMenuType.MoreOptions`.
+  - **Source Mode Selection Fix**:
+    - Root cause: `SetSwitchModeCommand.ExecuteAsync` awaited settings saving on a background task before notifying property changes, which failed to marshal to the UI thread, and the desktop annotation overlay intercepted clicks outside the main dock HWND.
+    - Resolved by implementing synchronous `SetSwitchMode(PresenterSwitchMode mode)` directly updating `_presentationStateService` and calling `NotifyModeProperties()` immediately on the UI thread before background persistence.
+    - Exposed `ActiveMenuWindowHandle` on `IPresenterDockService` and checked it in `DesktopAnnotationOverlayService.IsPointInPresenterWindow` so annotation overlay never intercepts clicks on SwitchDeck popup menus.
+  - **Music Player Playlist Button Hang/Crash Fix**:
+    - Root cause:
+      1. In `MusicPlayerWindow.xaml`, `DataContext="{x:Bind}"` on `<Button>` inside compiled `DataTemplate` triggered recursive `DataContextChanged` -> `SetDataRoot` -> `Bindings.Update()` infinite loops.
+      2. `TotalDuration`, `TrackCount`, and `SummaryText` in `MusicPlaylist.cs` lacked null guards when `Tracks` was null or during collection enumeration.
+      3. `WM_GETMINMAXINFO` did not call `DefSubclassProc` first, returning uninitialized memory for `MINMAXINFO`.
+      4. `HeaderDragArea.TransformToVisual(null)` crashed in `UpdateNonClientRegions` when `MainPlayerGrid` was collapsed.
+    - Resolved by switching template buttons to `Tag="{x:Bind}"`, making all `MusicPlaylist` properties completely null-safe, wrapping drag area in `PlaylistHeaderDragArea`, and adding `DefSubclassProc` to window subclassing.
+  - **Verification**: 545 automated unit and regression tests passing (100% pass rate), 0 compiler warnings/errors on Debug x64 and Release x64 builds.
 
 - [x] **SwitchCast SwitchDeck Group Toggle & Control Refinement (Feature Branch `feature/modular-presenter-workspace`)**:
   - **Stuck Group Toggle Root Cause & Fix**:

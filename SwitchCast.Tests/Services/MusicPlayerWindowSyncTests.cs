@@ -162,5 +162,81 @@ public class MusicPlayerWindowSyncTests
         await vm.DeletePlaylist(customPl);
         _musicServiceMock.Verify(m => m.DeletePlaylist("custom-1"), Times.Once);
     }
+
+    [Fact]
+    public void MusicPlaylist_NullSafeProperties_DoNotThrowWithNullTracks()
+    {
+        var playlist = new MusicPlaylist
+        {
+            Id = "pl-null",
+            Name = "Empty/Null Test",
+            Tracks = null!
+        };
+
+        // None of these property accesses should throw NullReferenceException
+        Assert.Equal(TimeSpan.Zero, playlist.TotalDuration);
+        Assert.Equal(0, playlist.TrackCount);
+        Assert.Equal("0 tracks", playlist.TrackCountText);
+        Assert.Equal("0 tracks • 0:00", playlist.SummaryText);
+        Assert.False(playlist.HasTracks);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, playlist.EmptyTracksVisibility);
+    }
+
+    [Fact]
+    public void SelectPlaylist_CallsServiceAndUpdatesActiveFlags()
+    {
+        var defaultPl = new MusicPlaylist { Id = "pl-1", Name = "Default Playlist", IsDefault = true };
+        var customPl = new MusicPlaylist { Id = "pl-2", Name = "Custom Playlist", IsDefault = false };
+        var playlists = new List<MusicPlaylist> { defaultPl, customPl };
+
+        _musicServiceMock.SetupGet(m => m.Playlists).Returns(playlists);
+        _musicServiceMock.SetupGet(m => m.CurrentPlaylist).Returns(customPl);
+
+        using var vm = CreateViewModel();
+
+        vm.SelectPlaylist(customPl);
+
+        _musicServiceMock.Verify(m => m.SetActivePlaylist("pl-2"), Times.Once);
+        Assert.False(defaultPl.IsActive);
+        Assert.True(customPl.IsActive);
+    }
+
+    [Fact]
+    public void TogglePlaylistView_Rapid20xSwitches_PreservesStateWithoutException()
+    {
+        var defaultPl = new MusicPlaylist { Id = "pl-1", Name = "Default Playlist", IsDefault = true };
+        _musicServiceMock.SetupGet(m => m.Playlists).Returns(new List<MusicPlaylist> { defaultPl });
+        _musicServiceMock.SetupGet(m => m.CurrentPlaylist).Returns(defaultPl);
+        _musicServiceMock.SetupGet(m => m.IsPlaying).Returns(true);
+
+        using var vm = CreateViewModel();
+
+        for (int i = 0; i < 20; i++)
+        {
+            vm.TogglePlaylistViewCommand.Execute(null);
+            Assert.True(vm.IsPlaylistView);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PlaylistVisibility);
+
+            vm.BackToPlayerCommand.Execute(null);
+            Assert.False(vm.IsPlaylistView);
+            Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.MainPlayerVisibility);
+        }
+
+        // Verify playback was never stopped during view transitions
+        _musicServiceMock.Verify(m => m.Stop(), Times.Never);
+        _musicServiceMock.Verify(m => m.Pause(), Times.Never);
+        _musicServiceMock.Verify(m => m.Seek(It.IsAny<TimeSpan>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PlayTrack_CallsServicePlayTrackAsync()
+    {
+        var track = new MusicTrack { Id = "tr-1", Title = "Keynote Theme" };
+        using var vm = CreateViewModel();
+
+        await vm.PlayTrack(track);
+
+        _musicServiceMock.Verify(m => m.PlayTrackAsync(track), Times.Once);
+    }
 }
 

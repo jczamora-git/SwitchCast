@@ -73,19 +73,23 @@
                     <ColumnDefinition Width="Auto" />
                     <!-- Subtle Divider (Col 2) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Group B: Presentation Controls (Collapsible) (Col 3) -->
+                    <!-- Group 1: Presentation Controls (Collapsible) (Col 3) -->
                     <ColumnDefinition Width="Auto" />
                     <!-- Subtle Divider (Col 4) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Group C: Tools (Collapsible) (Col 5) -->
+                    <!-- Group 2: Tools (Collapsible) (Col 5) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Subtle Divider (Col 6, contextual) -->
+                    <!-- Subtle Divider (Col 6) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Group D: Contextual Controls (PowerPoint / Video) (Col 7) -->
+                    <!-- Group 3: Navigation (Collapsible) (Col 7) -->
                     <ColumnDefinition Width="Auto" />
-                    <!-- Flexible Spacer (Col 8) -->
+                    <!-- Subtle Divider (Col 8, contextual) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- Group 4: Contextual Controls (PowerPoint / Video) (Col 9) -->
+                    <ColumnDefinition Width="Auto" />
+                    <!-- Flexible Spacer (Col 10) -->
                     <ColumnDefinition Width="*" />
-                    <!-- Group E: Window Controls (More, Hide, Close) (Col 9) -->
+                    <!-- Group 5: Window Controls (Minimize/Hide, Close) (Col 11) -->
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
@@ -279,14 +283,55 @@
                     </StackPanel>
                 </StackPanel>
 
+                <!-- Subtle Divider -->
+                <Rectangle Grid.Column="6" Width="1" Height="14" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+                <!-- Group 3: Navigation (Collapsible, Text-Based) -->
+                <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <!-- Text-Based Group Header Button -->
+                    <Button Command="{x:Bind ViewModel.ToggleNavigationGroupCommand}"
+                            Style="{StaticResource DockGroupHeaderButtonStyle}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.NavigationGroupHeaderTooltip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="Navigation"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <FontIcon Glyph="{x:Bind ViewModel.NavigationGroupChevronGlyph, Mode=OneWay}"
+                                      FontSize="8"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                      VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Expanded Navigation Controls -->
+                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                                Visibility="{x:Bind ViewModel.NavigationExpandedVisibility, Mode=OneWay}">
+                        <!-- Presentation Output Window -->
+                        <Button Command="{x:Bind ViewModel.ShowOutputWindowCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                ToolTipService.ToolTip="Presentation Output Window (Ctrl+Shift+O)">
+                            <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        </Button>
+
+                        <!-- Control Dashboard -->
+                        <Button Command="{x:Bind ViewModel.ShowDashboardCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                ToolTipService.ToolTip="Control Dashboard (Ctrl+Shift+H)">
+                            <FontIcon Glyph="&#xE80F;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+
                 <!-- Subtle Divider (visible when contextual controls active) -->
-                <Rectangle Grid.Column="6" Width="1" Height="14"
+                <Rectangle Grid.Column="8" Width="1" Height="14"
                            Fill="{ThemeResource CardStrokeColorDefaultBrush}"
                            Margin="2,0" VerticalAlignment="Center"
                            Visibility="{x:Bind ViewModel.ContextualGroupVisibility, Mode=OneWay}" />
 
-                <!-- Group D: Contextual Controls (PowerPoint / Video Playback) -->
-                <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                <!-- Group 4: Contextual Controls (PowerPoint / Video Playback) -->
+                <StackPanel Grid.Column="9" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                             Visibility="{x:Bind ViewModel.ContextualGroupVisibility, Mode=OneWay}">
                     <!-- PowerPoint Controls -->
                     <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
@@ -340,18 +385,10 @@
                 </StackPanel>
 
                 <!-- Flexible Spacer -->
-                <Grid Grid.Column="8" />
+                <Grid Grid.Column="10" />
 
-                <!-- Group E: Window Controls (More, Minimize/Hide, Close) -->
-                <StackPanel Grid.Column="9" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <!-- More Actions (...) -->
-                    <Button x:Name="ExpandedMoreButton"
-                            Click="OnMoreOptionsClicked"
-                            Style="{StaticResource DockIconButtonStyle}"
-                            ToolTipService.ToolTip="More Options (Presentation Output, Control Dashboard, PowerPoint, Video)">
-                        <FontIcon Glyph="&#xE712;" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    </Button>
-
+                <!-- Group 5: Window Controls (Minimize/Hide, Close) -->
+                <StackPanel Grid.Column="11" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <!-- Hide SwitchDeck (-) -->
                     <Button Command="{x:Bind ViewModel.MinimizeDockCommand}"
                             Style="{StaticResource DockIconButtonStyle}"

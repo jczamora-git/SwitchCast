@@ -32,6 +32,16 @@
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="CornerRadius" Value="3" />
             </Style>
+
+            <Style x:Key="SubtlePlaylistHeaderButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="2" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
         </Grid.Resources>
 
         <!-- 1. FULL COMPACT PLAYER (Fixed 340x190 DIPs) -->
@@ -221,7 +231,9 @@
                                     ToolTipService.ToolTip="Back to Player">
                                 <FontIcon Glyph="&#xE72B;" FontSize="11" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                             </Button>
-                            <TextBlock Text="Playlists &amp; Tracks" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <Border x:Name="PlaylistHeaderDragArea" Background="Transparent" VerticalAlignment="Center">
+                                <TextBlock Text="Playlists &amp; Tracks" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            </Border>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -271,18 +283,25 @@
                                                 Padding="6,4"
                                                 Margin="0,0,0,4">
                                             <StackPanel Spacing="3">
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <FontIcon Glyph="&#xE8FD;" FontSize="10" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{x:Bind Name}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{x:Bind SummaryText}" FontSize="8" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
-                                                    <Border Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                            CornerRadius="3"
-                                                            Padding="4,1"
-                                                            VerticalAlignment="Center"
-                                                            Visibility="{x:Bind ActiveBadgeVisibility, Mode=OneWay}">
-                                                        <TextBlock Text="ACTIVE" FontSize="7" FontWeight="Bold" Foreground="White" />
-                                                    </Border>
-                                                </StackPanel>
+                                                <Button Style="{StaticResource SubtlePlaylistHeaderButtonStyle}"
+                                                        Click="OnSelectPlaylistClicked"
+                                                        Tag="{x:Bind}"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Left"
+                                                        ToolTipService.ToolTip="Switch to this playlist">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <FontIcon Glyph="&#xE8FD;" FontSize="10" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind Name}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind SummaryText}" FontSize="8" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                                        <Border Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="4,1"
+                                                                VerticalAlignment="Center"
+                                                                Visibility="{x:Bind ActiveBadgeVisibility, Mode=OneWay}">
+                                                            <TextBlock Text="ACTIVE" FontSize="7" FontWeight="Bold" Foreground="White" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
 
                                                 <!-- Empty state for default playlist -->
                                                 <TextBlock Text="No tracks in playlist. Click + above to import audio."
@@ -298,7 +317,7 @@
                                                         <DataTemplate x:DataType="music:MusicTrack">
                                                             <Button Style="{StaticResource TrackItemButtonStyle}"
                                                                     Click="OnTrackClicked"
-                                                                    DataContext="{x:Bind}">
+                                                                    Tag="{x:Bind}">
                                                                 <Grid ColumnSpacing="6">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />
@@ -357,23 +376,31 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
 
-                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                        <FontIcon Glyph="&#xE8FD;" FontSize="10" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{x:Bind Name}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{x:Bind SummaryText}" FontSize="8" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
-                                                        <Border Background="{ThemeResource AccentFillColorDefaultBrush}"
-                                                                CornerRadius="3"
-                                                                Padding="4,1"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{x:Bind ActiveBadgeVisibility, Mode=OneWay}">
-                                                            <TextBlock Text="ACTIVE" FontSize="7" FontWeight="Bold" Foreground="White" />
-                                                        </Border>
-                                                    </StackPanel>
+                                                    <Button Grid.Column="0"
+                                                            Style="{StaticResource SubtlePlaylistHeaderButtonStyle}"
+                                                            Click="OnSelectPlaylistClicked"
+                                                            Tag="{x:Bind}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            ToolTipService.ToolTip="Switch to this playlist">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <FontIcon Glyph="&#xE8FD;" FontSize="10" Foreground="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{x:Bind Name}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{x:Bind SummaryText}" FontSize="8" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                                            <Border Background="{ThemeResource AccentFillColorDefaultBrush}"
+                                                                    CornerRadius="3"
+                                                                    Padding="4,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Visibility="{x:Bind ActiveBadgeVisibility, Mode=OneWay}">
+                                                                <TextBlock Text="ACTIVE" FontSize="7" FontWeight="Bold" Foreground="White" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Button>
 
                                                     <Button Grid.Column="1"
                                                             Style="{StaticResource PlayerIconButtonStyle}"
                                                             Click="OnDeletePlaylistClicked"
-                                                            DataContext="{x:Bind}"
+                                                            Tag="{x:Bind}"
                                                             ToolTipService.ToolTip="Delete Playlist"
                                                             Padding="2"
                                                             MinWidth="20"
@@ -396,7 +423,7 @@
                                                         <DataTemplate x:DataType="music:MusicTrack">
                                                             <Button Style="{StaticResource TrackItemButtonStyle}"
                                                                     Click="OnTrackClicked"
-                                                                    DataContext="{x:Bind}">
+                                                                    Tag="{x:Bind}">
                                                                 <Grid ColumnSpacing="6">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />

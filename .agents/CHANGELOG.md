@@ -7,6 +7,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased — SwitchDeck Navigation & Music Playlist Stability Fix] - 2026-10-25
+
+### Fixed (fix / presenter / dock / music / popup)
+- **Music Player Playlist Button Crash & Hang (`Views/MusicPlayerWindow.xaml`, `Views/MusicPlayerWindow.xaml.cs`, `Models/Music/MusicPlaylist.cs`, `ViewModels/MusicPlayerWindowViewModel.cs`)**:
+  - Replaced `DataContext="{x:Bind}"` on Buttons inside compiled DataTemplates with `Tag="{x:Bind}"`, eliminating WinUI 3's recursive `DataContextChanged` -> `SetDataRoot` -> `Bindings.Update()` UI thread stack overflow crash when loading the playlist view.
+  - Added null guards across all calculated properties in `MusicPlaylist.cs` (`TotalDuration`, `TrackCount`, `TrackCountText`, `SummaryText`, `EmptyTracksVisibility`), preventing `NullReferenceException` during collection changes.
+  - Added `DefSubclassProc` to `WM_GETMINMAXINFO` to guarantee `MINMAXINFO` is initialized before overriding track size bounds.
+  - Wrapped playlist header in `PlaylistHeaderDragArea` and updated `UpdateNonClientRegions` to select the active view's drag area, preventing visual transform crashes when `MainPlayerGrid` is collapsed.
+  - Added `SelectPlaylist` command to `MusicPlayerWindowViewModel` and bound playlist selection headers.
+- **Source Mode Selector Execution & Click Interception (`ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockMenuWindow.xaml.cs`, `Services/Annotations/DesktopAnnotationOverlayService.cs`)**:
+  - Provided synchronous `SetSwitchMode(PresenterSwitchMode targetMode)` on `PresenterDockViewModel`, updating `_presentationStateService.SetSwitchMode()` and dispatching `NotifyModeProperties()` immediately on the UI thread before background settings saving.
+  - Exposed `ActiveMenuWindowHandle` across `PresenterDockWindow`, `IPresenterDockService`, and `PresenterDockService`.
+  - Updated `DesktopAnnotationOverlayService.IsPointInPresenterWindow` to check `_dockService.ActiveMenuWindowHandle`, preventing transparent annotation overlay from intercepting clicks over SwitchDeck popup menus.
+- **Desktop Annotation Overlay Native Class Procedure Safety (`Services/Annotations/DesktopAnnotationOverlayWindow.cs`)**:
+  - Converted `WNDPROC` callback to static delegate `s_staticWndProc` mapped through concurrent instance dictionary `s_instances`, preventing test runner process termination from garbage-collected delegates.
+
+### Changed (refactor / presenter / dock / navigation)
+- **Dedicated Navigation Group Replacing More Menu (`Views/PresenterDockWindow.xaml`, `ViewModels/PresenterDockViewModel.cs`, `Views/PresenterDockMenuType.cs`)**:
+  - Created collapsible `Navigation` group following the same text-based interaction and visual styling as `Presentation` and `Tools`.
+  - Expanded view hosts direct action buttons: `Presentation Output` (`\uE714`) and `Control Dashboard` (`\uE80F`).
+  - Presentation Output activates the existing output window without recreation or restart. Control Dashboard restores `MainWindow` without closing presenter windows or interrupting the presentation.
+  - Removed obsolete More button (`ExpandedMoreButton`), `MoreMenuPanel`, and `PresenterDockMenuType.MoreOptions`.
+
+### Added (test / presenter / tests)
+- **Automated Tests (`SwitchCast.Tests`)**:
+  - Added unit tests for Navigation group expand/collapse, command routing, and synchronous `SetSwitchMode` state transitions in `PresenterDockViewModelTests.cs`.
+  - Added unit tests for `MusicPlaylist` null safety, `SelectPlaylist`, rapid 20x playlist view transitions without playback interruption, and track playback in `MusicPlayerWindowSyncTests.cs`.
+  - 545 total tests passing 100%.
+
 ## [Unreleased — SwitchDeck Group Toggle & Control Refinement] - 2026-10-25
 
 ### Fixed (fix / presenter / dock / layout / popups)

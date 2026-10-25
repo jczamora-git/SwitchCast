@@ -16,6 +16,11 @@ public interface IPresenterDockService
     IntPtr DockWindowHandle { get; }
 
     /// <summary>
+    /// Gets the native Win32 window handle (HWND) of the currently active dock popup menu window, or IntPtr.Zero if closed.
+    /// </summary>
+    IntPtr ActiveMenuWindowHandle { get; }
+
+    /// <summary>
     /// Gets whether the presenter dock window is currently minimized.
     /// </summary>
     bool IsMinimized { get; }
