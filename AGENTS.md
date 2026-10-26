@@ -30,7 +30,7 @@ Before implementing any task:
 2. Read [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md) to understand context left by the preceding agent.
 3. Read the slim [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) digest.
 4. Run `git status` and `git rev-parse --short HEAD`, then apply the Freshness Rule:
-   - If `git diff --stat <Verified-after-commit>..HEAD -- . ':!.agents' ':!docs'` is empty, the digest is fresh.
+   - If `git diff --stat <Verified-after-commit>..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` is empty, the digest is fresh.
    - If code commits exist beyond that hash, inspect only their commit titles with `git log <hash>..HEAD --oneline`.
    - Do NOT read `CHANGELOG.md`, `docs/*`, `docs/archive/*`, or non-matching skills unless the specific task requires them.
 5. Classify the task domain, then read ONLY the matching skill(s) under [.agents/skills/](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/skills/).
@@ -81,6 +81,7 @@ Implement ONLY what the current task requests.
 - No opportunistic refactoring of untouched files.
 - No spontaneous UI redesigns or re-theming.
 - No unrequested package upgrades or version bumps.
+- **Version policy**: The `<Version>` in `SwitchCast.csproj` is owner-controlled (currently 1.5.1, the last built release). Do NOT edit it. You may increment the internal working version in `PROJECT_STATE.md` / `CHANGELOG.md` per task, and it must be labeled 'working version (unreleased)'. Never create tags, releases, or installers.
 - If unrelated bugs or technical debt are discovered, document them in [.agents/PROJECT_STATE.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/PROJECT_STATE.md) under "Known Issues" instead of fixing them out of scope.
 
 ### Rule 8 — Validation Is Mandatory
