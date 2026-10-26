@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
+## [Unreleased — SwitchDeck Auto-Open Fix (GPU ON)] - 2026-10-26 (working version 1.5.9-unreleased)
+
+### Fixed (fix / deck / presentation / threading)
+- **SwitchDeck Auto-Open Race Condition When GPU Presentation Active (`Services/PresentationWindowService.cs`, `Services/Presenter/PresenterWindowCoordinator.cs`)**:
+  - Synchronized `RunOnUIThread` in `PresentationWindowService` using `ManualResetEventSlim` when called from background threads so `ShowPresentationWindow()` blocks until `PresentationWindow` is constructed, swapchain attached, and activated before returning.
+  - Eliminated race where `PresentationCoordinator.StartPresentationAsync()` proceeded to open SwitchDeck while `PresentationWindow` was still initializing Direct3D 11 GPU resources asynchronously, which previously caused `PresentationWindow` activation to preempt and obscure SwitchDeck.
+  - Wrapped `SetDisplayMode`, `ToggleDisplayMode`, `MoveToMonitor`, and `RestoreToPrimaryMonitor` in `RunOnUIThread` for complete cross-thread safety.
+  - Initialized fallback `_dispatcherQueue` in `PresenterWindowCoordinator` at field declaration.
+  - Fixed test timing in `ErrorReportingServiceTests.LogRotation_LimitsIncidentFilesToTen` under heavy parallel load.
+
 ---
 ## [Unreleased — GPU Toggle Hot-Swap Fix & SwitchDeck Stop Button] - 2026-10-26 (working version 1.5.9-unreleased)
 

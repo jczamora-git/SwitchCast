@@ -1,6 +1,6 @@
 # SWITCHCAST — AGENT TASK HANDOFF
 
-- **Task**: Fix GPU Toggle Runtime Crash & Add SwitchDeck Stop Button
+- **Task**: Fix SwitchDeck Auto-Open Regression (GPU ON)
 - **Date**: 2026-10-26
 - **Branch**: `feature/modular-presenter-workspace`
 - **Working Version**: `1.5.9-unreleased` (`SwitchCast.csproj` remains `1.5.1`)
@@ -10,34 +10,38 @@
 
 ## 1. Problem Statements & Root Cause Analysis
 
-### A. GPU Toggle Runtime Crash (Secondary Session FailFast)
-- **Symptom**: Launch app with GPU toggle OFF -> Start presenting (SoftwareBitmap) -> Stop presenting -> Toggle GPU ON at runtime in Settings -> Start presenting -> App hangs and crashes.
-- **Evidence & Root Cause Discovery**:
-  - Windows Event Viewer Application Error logs showed a critical crash at 2:50:08 PM (`0x80131623` FailFast in `coreclr.dll`).
-  - The exact message was: `A callback was made on a garbage collected delegate of type 'SwitchCast!SwitchCast.Views.PresenterDockTriggerWindow+WNDPROC::Invoke'`.
-  - In `PresenterDockTriggerWindow.cs`, the static window class `SwitchCast_DockTriggerWindow` was registered once with `_atom`, but its `lpfnWndProc` was passed an instance delegate `_wndProc`. When presentation stopped, the first `PresenterDockWindow` was closed and collected by GC. When presentation started a second time (e.g. after toggling GPU in Settings), `AutoOpenPresenterDock` instantiated a new dock, which invoked `CreateWindowEx` using the already-registered atom. The OS dispatched `WM_NCCREATE` into the collected delegate function pointer, causing an immediate CLR FailFast crash.
-  - Additionally, `Direct3D11GpuPresentationRenderer.DetachFromPanelInternal()` called `NativeDirect3D11.SetSwapChainOnPanel(_swapChainPanel, IntPtr.Zero)` synchronously from background threads, and `PresentationWindowService` was not enforcing UI thread dispatch for window creation/activation/destruction.
-
-### B. Missing Stop Presentation Button in SwitchDeck
-- **Symptom**: SwitchDeck provided Pause and Blackout buttons but lacked a dedicated "Stop Presentation" button to immediately halt presentations without requiring switching back to the Control Dashboard.
+### SwitchDeck Auto-Open Regression When GPU Presentation Active
+- **Symptom**:
+  - GPU OFF: Start Presentation -> SwitchDeck auto-opens normally.
+  - GPU ON: Start Presentation -> SwitchDeck **DOES NOT** auto-open. Output window renders fine, but the user has to manually open the deck.
+- **Root Cause Discovery & Timing Race**:
+  - In prior commit `77f002c`, `PresentationWindowService.ShowPresentationWindow()` was dispatched to the UI thread using `_dispatcherQueue.TryEnqueue(() => action())` in an asynchronous (fire-and-forget) manner.
+  - In `PresentationCoordinator.StartPresentationAsync()`, execution happens on a worker thread after `await _transitionSemaphore.WaitAsync().ConfigureAwait(false)`.
+  - When calling `ShowPresentationWindow()` on a worker thread, `ShowPresentationWindow()` returned immediately while the UI thread was still executing the window constructor.
+  - When GPU presentation is active, `new PresentationWindow()` on the UI thread takes considerably longer (100–250ms) due to DirectX 11 / DXGI device creation, DirectComposition swapchain panel attachment, and `SetSwapChainOnPanel`.
+  - While the UI thread was busy constructing the `PresentationWindow`, the worker thread raced ahead and called:
+    1. `_outputRenderer.RefreshRendererMode()`: `_registeredPanel` was still null, racing renderer mode detection.
+    2. `_externalDisplayService.ApplyDisplayAutomationAsync()`: `_window` was still null or half-initialized.
+    3. `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)`: enqueued dock window creation and display.
+  - Subsequently, when the UI thread finally finished `new PresentationWindow()`, the end of `ShowPresentationWindow()` invoked `_windowActivationService.ActivateWindow(_window.WindowHandle)`.
+  - On single-monitor systems or default setups, this activation brought `PresentationWindow` to the top (`SetForegroundWindow`, `SetWindowPos(HWND_TOP)`), preempting and obscuring the newly opened SwitchDeck window, or causing display automation to miss targeted monitor positioning.
+  - When GPU was OFF (SoftwareBitmap mode), `PresentationWindow` instantiation was almost instantaneous, so the timing race rarely surfaced.
 
 ---
 
 ## 2. Key Changes Implemented
 
-1. **Win32 Static WNDPROC Routing (`Views/PresenterDockTriggerWindow.cs`)**:
-   - Replaced instance `WNDPROC` with a static readonly `s_staticWndProc` and `s_instances` concurrent dictionary (`ConcurrentDictionary<IntPtr, PresenterDockTriggerWindow>`).
-   - `StaticWndProc` routes incoming messages to the active instance if present, and falls back safely to `DefWindowProc`.
-   - Cleanly unregisters from `s_instances` on `WM_DESTROY` and `Dispose()`.
-   - Added unit test `PresenterDockTriggerWindow_RecreationLifecycle_DoesNotThrow` in `GpuPresentationPipelineTests.cs` (and linked in `SwitchCast.Tests.csproj`).
+1. **Synchronized UI-Thread Window Operations (`Services/PresentationWindowService.cs`)**:
+   - Updated `RunOnUIThread`: When called from a background thread (`!_dispatcherQueue.HasThreadAccess`), uses `ManualResetEventSlim` to wait synchronously (up to 5 seconds) for the UI thread dispatch to finish.
+   - Any exception during UI thread execution is captured and re-thrown on the calling thread via `ExceptionDispatchInfo.Capture(dispatchException).Throw()`.
+   - Wrapped `SetDisplayMode`, `ToggleDisplayMode`, `MoveToMonitor`, and `RestoreToPrimaryMonitor` in `RunOnUIThread` so all window operations are thread-safe and strictly sequenced.
+   - Guarantees `PresentationWindow` is fully created, swapchain attached, activated, and positioned before `PresentationCoordinator.StartPresentationAsync()` proceeds to open SwitchDeck.
 
-2. **Thread-Safe Panel Teardown & Window Dispatch (`Services/Capture/Direct3D11GpuPresentationRenderer.cs`, `Services/PresentationWindowService.cs`)**:
-   - Marshaled `NativeDirect3D11.SetSwapChainOnPanel(panel, IntPtr.Zero)` safely to the UI thread via `_dispatcherQueue` if invoked from background threads during teardown.
-   - Enforced UI thread dispatching via `DispatcherQueue` in `PresentationWindowService.ShowPresentationWindow()` and `ClosePresentationWindow()`.
+2. **DispatcherQueue Initialization Safety (`Services/Presenter/PresenterWindowCoordinator.cs`)**:
+   - Initialized `_dispatcherQueue` fallback field with `DispatcherQueue.GetForCurrentThread()` at declaration, ensuring UI thread access is available immediately without relying solely on deferred initialization.
 
-3. **SwitchDeck Stop Presentation Button (`Views/PresenterDockWindow.xaml`)**:
-   - Added `StopButton` with standard square stop glyph (`&#xE71A;`) in the expanded Presentation controls group.
-   - Bound to `x:Bind ViewModel.StopPresentationCommand` with `IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"`.
+3. **Deterministic Unit Test Synchronization (`SwitchCast.Tests/Services/ErrorReportingServiceTests.cs`)**:
+   - Replaced fixed `Thread.Sleep(300)` in `LogRotation_LimitsIncidentFilesToTen` with a deterministic polling loop (up to 1000ms in 100ms intervals) to eliminate flaky failures under heavy parallel CPU execution.
 
 ---
 
@@ -49,13 +53,15 @@
   - Result: **Passed: 628, Failed: 0, Skipped: 0 (100% pass rate)**.
 - **Gate 3 (Release Build x64)**: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`
   - Result: **0 Warning(s), 0 Error(s)**. Build Succeeded.
-- **Gate 4 (Manual GUI)**: Ready for manual validation in interactive session.
-  - [ ] Launch (GPU OFF) -> Start Presenting -> Stop -> Toggle GPU ON -> Start Presenting (verify clean startup & rendering).
-  - [ ] Launch with GPU ON -> Start Presenting (verify direct swapchain rendering).
-  - [ ] SwitchDeck Stop: Click Stop button on SwitchDeck (verify presentation stops cleanly, output window closes, MainWindow remains open).
+- **Gate 4 (Manual GUI Checklist)**: Ready for interactive verification.
+  - [ ] **GPU OFF Auto-Open**: Launch with GPU OFF. Start Presentation. SwitchDeck MUST auto-open.
+  - [ ] **GPU ON Auto-Open**: Launch with GPU ON. Start Presentation. SwitchDeck MUST auto-open.
+  - [ ] **Mid-Runtime Toggle**: Launch (OFF) -> Toggle ON -> Start Presentation. SwitchDeck MUST auto-open.
+  - [ ] **Regression Check**: GPU rendering still works, no crash, Stop button still works.
 
 ---
 
 ## 4. Scope Compliance
-- `<Version>` in `SwitchCast.csproj` preserved at `1.5.1`.
-- No unrelated refactoring or package upgrades performed.
+- `<Version>` in `SwitchCast.csproj` strictly preserved at `1.5.1`.
+- No architectural refactoring or package upgrades performed.
+- No changes to Direct3D 11 swapchain pipeline or static WNDPROC routing logic.

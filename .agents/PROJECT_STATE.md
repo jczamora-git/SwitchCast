@@ -1,12 +1,12 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `13e4e1d`
+- **Verified-after-commit**: `e7d613c`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat 13e4e1d..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
-If code changes exist beyond `13e4e1d`, inspect only the commit titles via `git log 13e4e1d..HEAD --oneline`.
+This digest is fresh if `git diff --stat e7d613c..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
+If code changes exist beyond `e7d613c`, inspect only the commit titles via `git log e7d613c..HEAD --oneline`.
 
 ## 2. Version & Test Status
 - **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.9-unreleased`.
@@ -37,7 +37,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 ## 6. Code Map (Verified Paths)
 - `SwitchCast.csproj` — Single unpackaged WinUI 3 desktop application (`win-x64`, .NET 8.0).
 - `Models/` — Data contracts, hotkeys, settings, diagnostics (`Models/Diagnostics/SessionDiagnosticsModels.cs`).
-- `Services/` — Platform, capture, diagnostics (`Services/Diagnostics/SessionDiagnosticsService.cs`, `Services/Performance/`, `Services/Capture/Direct3D11GpuPresentationRenderer.cs`).
+- `Services/` — Platform, capture, diagnostics (`Services/PresentationWindowService.cs`, `Services/Presenter/PresenterWindowCoordinator.cs`, `Services/Capture/Direct3D11GpuPresentationRenderer.cs`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `SettingsViewModel.cs`).
 - `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`, `PresenterDockTriggerWindow.cs`).
 - `SwitchCast.Tests/` — 628 automated unit and regression tests (`SwitchCast.Tests.csproj`).
@@ -46,7 +46,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).
 - [x] Dedicated Presentation Output Window (borderless, multi-display targeting, fullscreen support).
 - [x] GPU-Resident Presentation Pipeline (synchronized mode switching, fallback diagnostics, lock-step session framing, thread-safe teardown).
-- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, dedicated Stop Presentation button, 1080 DIP width).
+- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, dedicated Stop Presentation button, 1080 DIP width, auto-open on presentation start in both GPU ON & OFF modes).
 - [x] Desktop Annotation Overlay (dual-mode Pointer/Draw, capture-excluded `WDA_EXCLUDEFROMCAPTURE`).
 - [x] Music Player Floating Window (fixed 360x420 DIP viewport, playlist view, background persistence).
 - [x] Music Library & Playlists Page (in-dashboard playlist management, audio playback controls).
@@ -60,9 +60,10 @@ Run commands sequentially; wait for actual exit results before proceeding:
 
 ## 9. Next Recommended Task
 Perform manual interactive desktop verification:
-1. The Repro: Launch (GPU OFF) -> Start Presenting -> Stop -> Toggle GPU ON -> Start Presenting (verify clean rendering).
-2. Launch with GPU ON -> Start Presenting (verify direct swapchain rendering).
-3. SwitchDeck Stop: Click dedicated Stop button on SwitchDeck (verify presentation stops cleanly).
+1. GPU OFF Auto-Open: Launch (GPU OFF) -> Start Presentation -> verify SwitchDeck auto-opens.
+2. GPU ON Auto-Open: Launch with GPU ON -> Start Presentation -> verify SwitchDeck auto-opens.
+3. Mid-Runtime Toggle: Launch (OFF) -> Toggle ON in Settings -> Start Presentation -> verify SwitchDeck auto-opens & GPU renders cleanly.
+4. Regression Check: SwitchDeck Stop button stops presentation cleanly, no crashes.
 
 ## 10. Harness Pointers
 - **Last Task Handoff**: [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)
