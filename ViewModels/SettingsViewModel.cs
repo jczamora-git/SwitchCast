@@ -245,7 +245,19 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         ? "Compatibility Mode uses Direct3D 11 WARP software rasterization for reliable operation on devices with unstable or restricted display drivers."
         : _graphicsCapabilities?.IsIntegratedGpu == true
             ? "Integrated GPU detected. SwitchCast adapts frame queue pacing and eliminates redundant surface conversions automatically."
-            : "Direct3D 11 hardware pipeline active. Presentation Output is rendered with zero CPU readback.";
+            : EnableGpuPresentation
+                ? "Direct3D 11 hardware pipeline active. Presentation Output is rendered with zero CPU readback."
+                : "Direct3D 11 hardware pipeline active. Presentation Output is rendered via SoftwareBitmap compatibility.";
+
+    public bool CanToggleGpuPresentation =>
+        _presentationStateService is null ||
+        (_presentationStateService.Status != PresentationStatus.Active &&
+         _presentationStateService.Status != PresentationStatus.Starting &&
+         _presentationStateService.Status != PresentationStatus.Paused);
+
+    public string GpuPresentationSubtext => CanToggleGpuPresentation
+        ? "Eliminates mandatory GPU-to-CPU bitmap conversions by presenting capture frames directly via Direct3D 11 swapchain composition. Automatically falls back to SoftwareBitmap compatibility if hardware initialization fails."
+        : "Direct3D 11 swapchain presentation. Presentation is currently active; toggle changes apply to the next presentation session.";
 
     // --- LIVE PERFORMANCE TELEMETRY MONITOR PROPERTIES ---
     public bool IsTelemetryActive => EnablePerformanceDiagnostics;
@@ -707,6 +719,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(IPresentationStateService.Status))
         {
             OnPropertyChanged(nameof(LiveOutputFpsText));
+            OnPropertyChanged(nameof(CanToggleGpuPresentation));
+            OnPropertyChanged(nameof(GpuPresentationSubtext));
         }
     }
 

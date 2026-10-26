@@ -73,6 +73,11 @@ public interface IApplicationSettingsService
     Task SetBackgroundMusicMutedAsync(bool isMuted);
 
     /// <summary>
+    /// Event raised when the experimental Direct3D 11 GPU-resident presentation setting is toggled.
+    /// </summary>
+    event EventHandler<bool>? EnableGpuPresentationChanged;
+
+    /// <summary>
     /// Updates whether experimental Direct3D 11 GPU-resident presentation is enabled and persists to storage.
     /// </summary>
     Task SetEnableGpuPresentationAsync(bool enabled);

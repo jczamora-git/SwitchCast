@@ -395,8 +395,8 @@ public sealed partial class PresentationWindow : Window
         }
 
         double scale = Math.Min(containerWidth / _lastContentWidth, containerHeight / _lastContentHeight);
-        double targetWidth = Math.Round(_lastContentWidth * scale);
-        double targetHeight = Math.Round(_lastContentHeight * scale);
+        double targetWidth = Math.Max(1, Math.Round(_lastContentWidth * scale));
+        double targetHeight = Math.Max(1, Math.Round(_lastContentHeight * scale));
 
         PresentationSwapChainPanel.Width = targetWidth;
         PresentationSwapChainPanel.Height = targetHeight;

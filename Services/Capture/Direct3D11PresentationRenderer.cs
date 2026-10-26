@@ -35,9 +35,16 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
 
     public bool IsGpuPresentationActive => false;
 
+    public string? LastFailureReason => null;
+
     public void RegisterSwapChainPanel(object? panel)
     {
         // Software renderer uses SoftwareBitmapSource
+    }
+
+    public void RefreshRendererMode()
+    {
+        // Software renderer is always active in software mode
     }
 
     public event EventHandler? FrameRenderCompleted;
@@ -220,46 +227,60 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
                 return;
             }
 
-            using var softwareBitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
-            if (_isDisposed || _isFrozen || softwareBitmap is null)
+            SoftwareBitmap? softwareBitmap = null;
+            try
             {
+                softwareBitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Direct3D11PresentationRenderer] Surface copy failed (surface closed or invalid): {ex.Message}");
                 Interlocked.Exchange(ref _isProcessingFrame, 0);
                 return;
             }
 
-            SoftwareBitmap displayBitmap;
-            if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 ||
-                softwareBitmap.BitmapAlphaMode == BitmapAlphaMode.Straight)
+            using (softwareBitmap)
             {
-                displayBitmap = SoftwareBitmap.Convert(
-                    softwareBitmap,
-                    BitmapPixelFormat.Bgra8,
-                    BitmapAlphaMode.Premultiplied);
-            }
-            else
-            {
-                displayBitmap = SoftwareBitmap.Copy(softwareBitmap);
-            }
-
-            _dispatcherQueue.TryEnqueue(async () =>
-            {
-                try
+                if (_isDisposed || _isFrozen || softwareBitmap is null)
                 {
-                    if (!_isDisposed && !_isFrozen)
-                    {
-                        await _softwareBitmapSource.SetBitmapAsync(displayBitmap);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[Direct3D11PresentationRenderer] Frame fallback render exception: {ex.Message}");
-                }
-                finally
-                {
-                    displayBitmap.Dispose();
                     Interlocked.Exchange(ref _isProcessingFrame, 0);
+                    return;
                 }
-            });
+
+                SoftwareBitmap displayBitmap;
+                if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 ||
+                    softwareBitmap.BitmapAlphaMode == BitmapAlphaMode.Straight)
+                {
+                    displayBitmap = SoftwareBitmap.Convert(
+                        softwareBitmap,
+                        BitmapPixelFormat.Bgra8,
+                        BitmapAlphaMode.Premultiplied);
+                }
+                else
+                {
+                    displayBitmap = SoftwareBitmap.Copy(softwareBitmap);
+                }
+
+                _dispatcherQueue.TryEnqueue(async () =>
+                {
+                    try
+                    {
+                        if (!_isDisposed && !_isFrozen)
+                        {
+                            await _softwareBitmapSource.SetBitmapAsync(displayBitmap);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[Direct3D11PresentationRenderer] Frame fallback render exception: {ex.Message}");
+                    }
+                    finally
+                    {
+                        displayBitmap.Dispose();
+                        Interlocked.Exchange(ref _isProcessingFrame, 0);
+                    }
+                });
+            }
         }
         catch (Exception ex)
         {

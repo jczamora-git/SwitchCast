@@ -168,9 +168,17 @@ public class ApplicationSettingsService : IApplicationSettingsService
         await SaveSettingsAsync().ConfigureAwait(false);
     }
 
+    public event EventHandler<bool>? EnableGpuPresentationChanged;
+
     public async Task SetEnableGpuPresentationAsync(bool enabled)
     {
+        bool changed = CurrentSettings.EnableGpuPresentation != enabled;
         CurrentSettings.EnableGpuPresentation = enabled;
         await SaveSettingsAsync().ConfigureAwait(false);
+
+        if (changed)
+        {
+            EnableGpuPresentationChanged?.Invoke(this, enabled);
+        }
     }
 }

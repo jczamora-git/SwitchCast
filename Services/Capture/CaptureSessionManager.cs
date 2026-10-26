@@ -15,6 +15,7 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
     private readonly object _syncLock = new();
     private readonly Performance.IPerformanceMetricsService? _metricsService;
     private readonly IApplicationSettingsService? _settingsService;
+    private readonly IPresentationOutputRenderer? _outputRenderer;
     private GraphicsCaptureItem? _item;
     private Direct3D11CaptureFramePool? _framePool;
     private GraphicsCaptureSession? _session;
@@ -26,13 +27,16 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
     private long _sessionGeneration;
     private bool _isCursorCaptureEnabled = true;
     private long _lastPreviewReadbackTimestamp;
+    private bool _isGpuPresentationSession;
 
     public CaptureSessionManager(
         Performance.IPerformanceMetricsService? metricsService = null,
-        IApplicationSettingsService? settingsService = null)
+        IApplicationSettingsService? settingsService = null,
+        IPresentationOutputRenderer? outputRenderer = null)
     {
         _metricsService = metricsService;
         _settingsService = settingsService;
+        _outputRenderer = outputRenderer;
     }
 
     public event EventHandler<FrameArrivedEventArgs>? FrameArrived;
@@ -110,6 +114,11 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
                 _deviceProvider = deviceProvider;
                 _lastSize = item.Size;
                 Interlocked.Exchange(ref _isProcessingFrame, 0);
+
+                // Determine presentation pipeline mode at session start
+                _isGpuPresentationSession = _settingsService?.CurrentSettings.EnableGpuPresentation == true &&
+                    _settingsService?.CurrentSettings.RenderingMode != Models.Performance.RenderingMode.CompatibilityMode &&
+                    (_outputRenderer is null || _outputRenderer.IsGpuPresentationActive);
 
                 // Ensure Direct3D 11 device is active
                 _deviceProvider.EnsureDevice();
@@ -254,8 +263,8 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
                     }
                 }
 
-                bool isGpuPresentationEnabled = _settingsService?.CurrentSettings.EnableGpuPresentation == true &&
-                    _settingsService?.CurrentSettings.RenderingMode != Models.Performance.RenderingMode.CompatibilityMode;
+                bool isGpuPresentationEnabled = _isGpuPresentationSession &&
+                    (_outputRenderer is null || _outputRenderer.IsGpuPresentationActive);
 
                 if (isGpuPresentationEnabled)
                 {

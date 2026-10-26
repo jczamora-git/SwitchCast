@@ -355,6 +355,10 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _presentationWindowService.ShowPresentationWindow();
             OnPropertyChanged(nameof(IsOutputWindowOpen));
 
+            // Synchronize authoritative output renderer mode for this presentation session
+            _outputRenderer.RefreshRendererMode();
+            OnPropertyChanged(nameof(IsGpuPresentationActive));
+
             if (_externalDisplayService is not null)
             {
                 await _externalDisplayService.ApplyDisplayAutomationAsync(isStartingPresentation: true).ConfigureAwait(false);

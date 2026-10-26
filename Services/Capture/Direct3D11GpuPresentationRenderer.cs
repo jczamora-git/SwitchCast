@@ -61,12 +61,19 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
         }
     }
 
+    public string? LastFailureReason { get; private set; }
+
     public void RegisterSwapChainPanel(object? panel)
     {
         if (panel is SwapChainPanel scp)
         {
             AttachToPanel(scp);
         }
+    }
+
+    public void RefreshRendererMode()
+    {
+        // Panel attachment is evaluated by coordinator
     }
 
     public int ContentWidth => Volatile.Read(ref _ownedWidth);
@@ -88,6 +95,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
         {
             if (_isDisposed)
             {
+                LastFailureReason = "Renderer is disposed.";
                 return false;
             }
 
@@ -100,7 +108,8 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                 var devicePtr = _deviceProvider.NativeDevicePointer;
                 if (devicePtr == IntPtr.Zero)
                 {
-                    SwitchCastDiagnostics.LogWarning(nameof(Direct3D11GpuPresentationRenderer), "DevicePointer is zero during AttachToPanel.");
+                    LastFailureReason = "DevicePointer is zero during AttachToPanel.";
+                    SwitchCastDiagnostics.LogWarning(nameof(Direct3D11GpuPresentationRenderer), LastFailureReason);
                     return false;
                 }
 
@@ -109,9 +118,10 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                 int hr = NativeDirect3D11.CreateDXGIFactory2(0, ref factoryGuid, out var factoryPtr);
                 if (hr != 0 || factoryPtr == IntPtr.Zero)
                 {
+                    LastFailureReason = $"CreateDXGIFactory2 failed with HRESULT=0x{hr:X8}";
                     SwitchCastDiagnostics.LogWarning(
                         nameof(Direct3D11GpuPresentationRenderer),
-                        $"CreateDXGIFactory2 failed with HRESULT=0x{hr:X8}");
+                        LastFailureReason);
                     return false;
                 }
 
@@ -135,23 +145,26 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                     hr = NativeDirect3D11.CreateSwapChainForComposition(factoryPtr, devicePtr, ref desc, out _swapChainPtr);
                     if (hr != 0 || _swapChainPtr == IntPtr.Zero)
                     {
+                        LastFailureReason = $"CreateSwapChainForComposition failed with HRESULT=0x{hr:X8}";
                         SwitchCastDiagnostics.LogWarning(
                             nameof(Direct3D11GpuPresentationRenderer),
-                            $"CreateSwapChainForComposition failed with HRESULT=0x{hr:X8}");
+                            LastFailureReason);
                         return false;
                     }
 
                     hr = NativeDirect3D11.SetSwapChainOnPanel(panel, _swapChainPtr);
                     if (hr != 0)
                     {
+                        LastFailureReason = $"SetSwapChainOnPanel failed with HRESULT=0x{hr:X8}";
                         SwitchCastDiagnostics.LogWarning(
                             nameof(Direct3D11GpuPresentationRenderer),
-                            $"SetSwapChainOnPanel failed with HRESULT=0x{hr:X8}");
+                            LastFailureReason);
                         ReleaseSwapChainUnsafe();
                         return false;
                     }
 
                     _isInitialized = true;
+                    LastFailureReason = null;
                     _metricsService?.SetGpuPresentationActive(true);
                     SwitchCastDiagnostics.LogInfo(
                         nameof(Direct3D11GpuPresentationRenderer),
@@ -165,6 +178,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
             }
             catch (Exception ex)
             {
+                LastFailureReason = $"AttachToPanel failed with exception: {ex.Message}";
                 SwitchCastDiagnostics.LogException(
                     nameof(Direct3D11GpuPresentationRenderer),
                     "AttachToPanel failed with exception.",

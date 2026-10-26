@@ -988,13 +988,14 @@
                                             <TextBlock Text="EXPERIMENTAL" FontSize="9" FontWeight="Bold" Foreground="White" />
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="Eliminates mandatory GPU-to-CPU bitmap conversions by presenting capture frames directly via Direct3D 11 swapchain composition. Automatically falls back to SoftwareBitmap compatibility if hardware initialization fails."
+                                    <TextBlock Text="{x:Bind ViewModel.GpuPresentationSubtext, Mode=OneWay}"
                                                FontSize="11"
                                                Foreground="{ThemeResource AppTextSecondaryBrush}"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1"
                                               IsOn="{x:Bind ViewModel.EnableGpuPresentation, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.CanToggleGpuPresentation, Mode=OneWay}"
                                               OnContent=""
                                               OffContent="" />
                             </Grid>

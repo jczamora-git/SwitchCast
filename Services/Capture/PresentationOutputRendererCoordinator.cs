@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using SwitchCast.Models;
 using SwitchCast.Models.Performance;
 using SwitchCast.Services.Diagnostics;
 using Windows.Graphics.Capture;
@@ -20,6 +21,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
     private readonly IDirect3D11DeviceProvider _deviceProvider;
     private readonly IApplicationSettingsService _settingsService;
     private readonly Performance.IPerformanceMetricsService? _metricsService;
+    private readonly IPresentationStateService? _presentationStateService;
     private readonly Direct3D11PresentationRenderer _softwareRenderer;
     private readonly Direct3D11GpuPresentationRenderer _gpuRenderer;
 
@@ -31,11 +33,13 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
         IDirect3D11DeviceProvider deviceProvider,
         IApplicationSettingsService settingsService,
         Performance.IPerformanceMetricsService? metricsService = null,
-        DispatcherQueue? dispatcherQueue = null)
+        DispatcherQueue? dispatcherQueue = null,
+        IPresentationStateService? presentationStateService = null)
     {
         _deviceProvider = deviceProvider ?? throw new ArgumentNullException(nameof(deviceProvider));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _metricsService = metricsService;
+        _presentationStateService = presentationStateService;
 
         _softwareRenderer = new Direct3D11PresentationRenderer(metricsService);
         _gpuRenderer = new Direct3D11GpuPresentationRenderer(deviceProvider, metricsService, dispatcherQueue);
@@ -57,11 +61,15 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
         };
 
         _gpuRenderer.ContentSizeChanged += (s, e) => ContentSizeChanged?.Invoke(this, e);
+
+        _settingsService.EnableGpuPresentationChanged += OnEnableGpuPresentationChanged;
     }
 
     public ImageSource? PresentationImageSource => _softwareRenderer.PresentationImageSource;
 
     public bool IsFrozen => _isGpuActive ? _gpuRenderer.IsFrozen : _softwareRenderer.IsFrozen;
+
+    public string? LastFailureReason => _gpuRenderer.LastFailureReason;
 
     public bool IsGpuPresentationActive
     {
@@ -106,6 +114,43 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
         }
     }
 
+    public void RefreshRendererMode()
+    {
+        lock (_lock)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            EvaluateRendererModeUnsafe();
+        }
+    }
+
+    private void OnEnableGpuPresentationChanged(object? sender, bool enabled)
+    {
+        lock (_lock)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            // Clean transition: if presentation is active, defer transition to the next presentation session
+            if (_presentationStateService is not null &&
+                (_presentationStateService.Status == PresentationStatus.Active ||
+                 _presentationStateService.Status == PresentationStatus.Starting))
+            {
+                SwitchCastDiagnostics.LogInfo(
+                    nameof(PresentationOutputRendererCoordinator),
+                    "EnableGpuPresentation setting toggled while presentation is active; deferred to next presentation session.");
+                return;
+            }
+
+            EvaluateRendererModeUnsafe();
+        }
+    }
+
     private void EvaluateRendererModeUnsafe()
     {
         if (_registeredPanel is null)
@@ -120,6 +165,11 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
 
         if (experimentalEnabled && hardwareSupported)
         {
+            if (_isGpuActive && _gpuRenderer.IsInitialized)
+            {
+                return;
+            }
+
             bool attached = _gpuRenderer.AttachToPanel(_registeredPanel);
             if (attached)
             {
@@ -137,7 +187,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
             _metricsService?.RecordSoftwareFallbackActivated();
             SwitchCastDiagnostics.LogWarning(
                 nameof(PresentationOutputRendererCoordinator),
-                "GPU presentation initialization failed. Cleanly fell back to SoftwareBitmap compatibility renderer.");
+                $"GPU presentation initialization failed ({_gpuRenderer.LastFailureReason ?? "Unknown error"}). Cleanly fell back to SoftwareBitmap compatibility renderer.");
         }
         else
         {
@@ -217,6 +267,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
             _isGpuActive = false;
             _metricsService?.SetGpuPresentationActive(false);
 
+            _settingsService.EnableGpuPresentationChanged -= OnEnableGpuPresentationChanged;
             _gpuRenderer.Dispose();
             _softwareRenderer.Dispose();
             _registeredPanel = null;

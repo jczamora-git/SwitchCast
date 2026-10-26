@@ -55,9 +55,19 @@ public interface IPresentationOutputRenderer : IDisposable
     bool IsGpuPresentationActive { get; }
 
     /// <summary>
+    /// Gets the last recorded failure reason if GPU initialization or presentation failed.
+    /// </summary>
+    string? LastFailureReason { get; }
+
+    /// <summary>
     /// Associates a WinUI 3 SwapChainPanel for GPU-resident presentation.
     /// </summary>
     void RegisterSwapChainPanel(object? panel);
+
+    /// <summary>
+    /// Re-evaluates settings and hardware capabilities to configure or synchronize the active presentation renderer mode.
+    /// </summary>
+    void RefreshRendererMode();
 
     /// <summary>
     /// Raised when a frame or bitmap finishes rendering to the output surface.
