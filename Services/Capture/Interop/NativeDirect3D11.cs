@@ -164,6 +164,10 @@ public static class NativeDirect3D11
         uint srcSubresource,
         ref D3D11_BOX pSrcBox);
 
+    // ID3D11DeviceContext Slot 110: ClearState
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void ClearStateDelegate(IntPtr thisPtr);
+
     // ID3D11DeviceContext Slot 111: Flush
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate void FlushDelegate(IntPtr thisPtr);
@@ -268,6 +272,15 @@ public static class NativeDirect3D11
     {
         var fn = GetVTableDelegate<CopySubresourceRegionDelegate>(contextPtr, 46);
         fn(contextPtr, dstResource, dstSubresource, dstX, dstY, dstZ, srcResource, srcSubresource, ref srcBox);
+    }
+
+    /// <summary>
+    /// Restores all device context state to default settings.
+    /// </summary>
+    public static void ClearState(IntPtr contextPtr)
+    {
+        var fn = GetVTableDelegate<ClearStateDelegate>(contextPtr, 110);
+        fn(contextPtr);
     }
 
     /// <summary>

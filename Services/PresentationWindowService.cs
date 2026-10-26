@@ -35,6 +35,11 @@ public sealed class PresentationWindowService : IPresentationWindowService
     public event EventHandler? WindowClosed;
     public event EventHandler<PresentationDisplayMode>? DisplayModeChanged;
 
+    public Task ShowPresentationWindowAsync()
+    {
+        return RunOnUIThreadAsync(ShowPresentationWindow);
+    }
+
     public void ShowPresentationWindow()
     {
         RunOnUIThread(() =>
@@ -62,6 +67,11 @@ public sealed class PresentationWindowService : IPresentationWindowService
         });
     }
 
+    public Task ClosePresentationWindowAsync()
+    {
+        return RunOnUIThreadAsync(ClosePresentationWindow);
+    }
+
     public void ClosePresentationWindow()
     {
         RunOnUIThread(() =>
@@ -86,41 +96,49 @@ public sealed class PresentationWindowService : IPresentationWindowService
         });
     }
 
-    private void RunOnUIThread(Action action)
+    private Task RunOnUIThreadAsync(Action action)
     {
         if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
         {
-            using var doneEvent = new ManualResetEventSlim(false);
-            Exception? dispatchException = null;
-
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             bool enqueued = _dispatcherQueue.TryEnqueue(() =>
             {
                 try
                 {
                     action();
+                    tcs.SetResult();
                 }
                 catch (Exception ex)
                 {
-                    dispatchException = ex;
-                }
-                finally
-                {
-                    doneEvent.Set();
+                    tcs.SetException(ex);
                 }
             });
 
-            if (enqueued)
+            if (!enqueued)
             {
-                doneEvent.Wait(TimeSpan.FromSeconds(5));
-                if (dispatchException is not null)
+                try
                 {
-                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(dispatchException).Throw();
+                    action();
+                    tcs.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    tcs.SetException(ex);
                 }
             }
-            else
-            {
-                action();
-            }
+
+            return tcs.Task;
+        }
+
+        action();
+        return Task.CompletedTask;
+    }
+
+    private void RunOnUIThread(Action action)
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(() => action());
         }
         else
         {

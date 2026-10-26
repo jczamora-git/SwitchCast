@@ -19,6 +19,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
     private readonly object _lock = new();
     private readonly IDirect3D11DeviceProvider _deviceProvider;
     private readonly Performance.IPerformanceMetricsService? _metricsService;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private readonly DispatcherQueue _dispatcherQueue;
 
     private SwapChainPanel? _swapChainPanel;
@@ -36,10 +37,12 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
     public Direct3D11GpuPresentationRenderer(
         IDirect3D11DeviceProvider deviceProvider,
         Performance.IPerformanceMetricsService? metricsService = null,
-        DispatcherQueue? dispatcherQueue = null)
+        DispatcherQueue? dispatcherQueue = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _deviceProvider = deviceProvider ?? throw new ArgumentNullException(nameof(deviceProvider));
         _metricsService = metricsService;
+        _sessionDiagnostics = sessionDiagnostics;
         _dispatcherQueue = dispatcherQueue ?? DispatcherQueue.GetForCurrentThread() ??
                            throw new InvalidOperationException("Direct3D11GpuPresentationRenderer requires an active DispatcherQueue.");
     }
@@ -166,6 +169,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                     _isInitialized = true;
                     LastFailureReason = null;
                     _metricsService?.SetGpuPresentationActive(true);
+                    _sessionDiagnostics?.RecordBreadcrumb("Renderer", $"Swapchain created [0x{_swapChainPtr:X}]");
                     SwitchCastDiagnostics.LogInfo(
                         nameof(Direct3D11GpuPresentationRenderer),
                         "GPU-resident SwapChainPanel composition pipeline initialized successfully.");
@@ -202,9 +206,26 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
 
     private void DetachFromPanelInternal()
     {
+        _sessionDiagnostics?.RecordBreadcrumb("Renderer", "Renderer teardown started");
         _isInitialized = false;
         _metricsService?.SetGpuPresentationActive(false);
 
+        // 1. Clear device context state & flush in-flight GPU commands
+        try
+        {
+            var contextPtr = _deviceProvider.NativeContextPointer;
+            if (contextPtr != IntPtr.Zero)
+            {
+                NativeDirect3D11.ClearState(contextPtr);
+                NativeDirect3D11.Flush(contextPtr);
+            }
+        }
+        catch (Exception ex)
+        {
+            SwitchCastDiagnostics.LogWarning(nameof(Direct3D11GpuPresentationRenderer), $"Error flushing context: {ex.Message}");
+        }
+
+        // 2. Detach swapchain from panel BEFORE releasing COM object
         if (_swapChainPanel is not null)
         {
             var panel = _swapChainPanel;
@@ -217,7 +238,8 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                 }
                 else
                 {
-                    _dispatcherQueue.TryEnqueue(() =>
+                    using var evt = new System.Threading.ManualResetEventSlim(false);
+                    bool enqueued = _dispatcherQueue.TryEnqueue(() =>
                     {
                         try
                         {
@@ -227,7 +249,16 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
                         {
                             // Safely ignored during teardown
                         }
+                        finally
+                        {
+                            evt.Set();
+                        }
                     });
+
+                    if (enqueued)
+                    {
+                        evt.Wait(TimeSpan.FromSeconds(2));
+                    }
                 }
             }
             catch
@@ -236,8 +267,25 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
             }
         }
 
+        // 3. Release swapchain and textures only after panel has detached
         ReleaseSwapChainUnsafe();
         ReleaseOwnedTextureUnsafe();
+
+        // 4. Final context clear & flush
+        try
+        {
+            var contextPtr = _deviceProvider.NativeContextPointer;
+            if (contextPtr != IntPtr.Zero)
+            {
+                NativeDirect3D11.ClearState(contextPtr);
+                NativeDirect3D11.Flush(contextPtr);
+            }
+        }
+        catch
+        {
+        }
+
+        _sessionDiagnostics?.RecordBreadcrumb("Renderer", "Renderer teardown completed");
     }
 
     /// <summary>
@@ -479,6 +527,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
         {
             Marshal.Release(_swapChainPtr);
             _swapChainPtr = IntPtr.Zero;
+            _sessionDiagnostics?.RecordBreadcrumb("Renderer", "Swapchain disposed");
         }
     }
 

@@ -45,7 +45,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
         _sessionDiagnostics = sessionDiagnostics;
 
         _softwareRenderer = new Direct3D11PresentationRenderer(metricsService);
-        _gpuRenderer = new Direct3D11GpuPresentationRenderer(deviceProvider, metricsService, dispatcherQueue);
+        _gpuRenderer = new Direct3D11GpuPresentationRenderer(deviceProvider, metricsService, dispatcherQueue, sessionDiagnostics);
 
         _gpuRenderer.FrameRenderCompleted += (s, e) =>
         {

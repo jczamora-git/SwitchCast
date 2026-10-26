@@ -43,9 +43,19 @@ public interface IPresentationWindowService
     void ShowPresentationWindow();
 
     /// <summary>
+    /// Asynchronously shows or activates the single presentation output window on the UI thread without blocking calling threads.
+    /// </summary>
+    Task ShowPresentationWindowAsync();
+
+    /// <summary>
     /// Closes the presentation output window if open.
     /// </summary>
     void ClosePresentationWindow();
+
+    /// <summary>
+    /// Asynchronously closes the presentation output window on the UI thread without blocking calling threads.
+    /// </summary>
+    Task ClosePresentationWindowAsync();
 
     /// <summary>
     /// Sets the presentation output window display mode (Windowed or Fullscreen).
