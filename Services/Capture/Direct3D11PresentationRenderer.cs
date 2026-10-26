@@ -66,20 +66,20 @@ public sealed class Direct3D11PresentationRenderer : IPresentationOutputRenderer
         // Generation check: drop stale frames from superseded capture sessions
         if (generation != 0 && generation < Volatile.Read(ref _currentGeneration))
         {
-            _metricsService?.RecordFrameDropped();
+            _metricsService?.RecordOutputFrameDropped();
             return Task.CompletedTask;
         }
 
         // Frame Dropping Gate: If previous frame is still being presented on UI thread, drop to maintain real-time playback
         if (Interlocked.CompareExchange(ref _isProcessingFrame, 1, 0) != 0)
         {
-            _metricsService?.RecordFrameDropped();
+            _metricsService?.RecordOutputFrameDropped();
             return Task.CompletedTask;
         }
 
         if (!sharedBitmap.TryAddRef())
         {
-            _metricsService?.RecordFrameDropped();
+            _metricsService?.RecordOutputFrameDropped();
             Interlocked.Exchange(ref _isProcessingFrame, 0);
             return Task.CompletedTask;
         }

@@ -13,6 +13,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
     private readonly IAnnotationToolbarService _toolbarService;
     private readonly IMusicPlayerWindowService _musicService;
     private readonly IAnnotationService? _annotationService;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private readonly HashSet<PresenterWindowKind> _minimizedByGroup = new();
     private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
 
@@ -22,12 +23,14 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         IPresenterDockService dockService,
         IAnnotationToolbarService toolbarService,
         IMusicPlayerWindowService musicService,
-        IAnnotationService? annotationService = null)
+        IAnnotationService? annotationService = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _dockService = dockService ?? throw new ArgumentNullException(nameof(dockService));
         _toolbarService = toolbarService ?? throw new ArgumentNullException(nameof(toolbarService));
         _musicService = musicService ?? throw new ArgumentNullException(nameof(musicService));
         _annotationService = annotationService;
+        _sessionDiagnostics = sessionDiagnostics;
 
         _dockService.DockOpened += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
         _dockService.DockClosed += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
@@ -268,6 +271,8 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
 
     private void OnWindowStateChanged(PresenterWindowKind kind)
     {
+        var state = GetWindowState(kind);
+        _sessionDiagnostics?.RecordBreadcrumb("PresenterWindow", $"{kind} state: {state}");
         WindowStateChanged?.Invoke(this, kind);
     }
 }

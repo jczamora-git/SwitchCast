@@ -1213,9 +1213,22 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
                                                         <TextBlock Text="Presentation Pipeline" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
-                                                        <TextBlock Text="Active presentation rendering path" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Configured vs active presentation rendering path" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePresentationPipelineText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.LivePresentationPipelineText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind GetPipelineForeground(ViewModel.IsPresentationActive), Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                </Grid>
+
+                                                <!-- Fallback Reason (only visible when non-empty) -->
+                                                <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.PresentationFallbackReasonVisibility, Mode=OneWay}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="1">
+                                                        <TextBlock Text="Fallback Reason" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Hardware presentation fallback diagnostic" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PresentationFallbackReason, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="180" ToolTipService.ToolTip="{x:Bind ViewModel.PresentationFallbackReason, Mode=OneWay}" />
                                                 </Grid>
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
@@ -1250,17 +1263,32 @@
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
 
-                                                <!-- Dropped / Superseded Frames -->
+                                                <!-- Preview Dropped / Superseded Frames -->
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" Spacing="1">
-                                                        <TextBlock Text="Dropped / Superseded Frames" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
-                                                        <TextBlock Text="Pacing drops or unrendered frames" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Preview Dropped / Superseded" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Frames skipped when preview worker is busy" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" ToolTipService.ToolTip="Frames discarded during capture when previous preview frame processing is still executing on the worker thread, preserving UI responsiveness." />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.DroppedFramesText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PreviewDroppedFramesText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+                                                </Grid>
+
+                                                <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />
+
+                                                <!-- Output Dropped / Superseded Frames -->
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" Spacing="1">
+                                                        <TextBlock Text="Output Dropped / Superseded" FontSize="12" Foreground="{ThemeResource AppTextPrimaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="Frames skipped during active presentation" FontSize="10" Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" ToolTipService.ToolTip="Frames discarded during audience presentation when the swapchain present or dispatcher is still in-flight, preventing presentation latency." />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.OutputDroppedFramesText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
                                                 </Grid>
 
                                                 <Rectangle Height="1" Fill="{ThemeResource AppSubtleDividerBrush}" />

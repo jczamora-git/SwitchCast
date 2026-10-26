@@ -93,6 +93,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string LogsDirectoryPath => _errorReportingService?.LogsDirectory ?? string.Empty;
 
+    private readonly Services.Capture.IPresentationOutputRenderer? _outputRenderer;
+
     public SettingsViewModel(
         IApplicationSettingsService settingsService,
         IHotkeyService? hotkeyService = null,
@@ -102,7 +104,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         Services.Performance.IGraphicsCapabilityService? capabilityService = null,
         Services.Capture.IDirect3D11DeviceProvider? deviceProvider = null,
         Services.Performance.IPerformanceMetricsService? metricsService = null,
-        IPresentationStateService? presentationStateService = null)
+        IPresentationStateService? presentationStateService = null,
+        Services.Capture.IPresentationOutputRenderer? outputRenderer = null)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _hotkeyService = hotkeyService;
@@ -113,6 +116,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _deviceProvider = deviceProvider;
         _metricsService = metricsService;
         _presentationStateService = presentationStateService;
+        _outputRenderer = outputRenderer;
 
         if (_presentationStateService is not null)
         {
@@ -233,13 +237,34 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     public Visibility DiagnosticsCategoryVisibility => SelectedCategoryIndex == 5 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility PerformanceCategoryVisibility => SelectedCategoryIndex == 6 ? Visibility.Visible : Visibility.Collapsed;
 
-    public string PrimaryGpuName => _graphicsCapabilities?.PrimaryAdapter?.Name ?? "Default Display Adapter";
-    public string GpuVendorName => _graphicsCapabilities?.PrimaryAdapter?.VendorName ?? "Unknown";
-    public string DedicatedVideoMemory => _graphicsCapabilities?.PrimaryAdapter?.DedicatedMemoryMB ?? "—";
-    public string SharedVideoMemory => _graphicsCapabilities?.PrimaryAdapter?.SharedMemoryMB ?? "—";
-    public string Direct3DFeatureLevel => _graphicsCapabilities?.FeatureLevel ?? "Direct3D 11.0";
-    public string ActiveBackendText => _deviceProvider?.ActiveBackendDescription ?? "Direct3D 11 Hardware";
-    public string HardwareAccelerationStatus => (_deviceProvider?.IsHardwareAccelerated ?? true) ? "Hardware Accelerated" : "Software (WARP)";
+    public string PrimaryGpuName => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_graphicsCapabilities?.PrimaryAdapter?.Name ?? "Default Display Adapter");
+
+    public string GpuVendorName => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_graphicsCapabilities?.PrimaryAdapter?.VendorName ?? "Unknown");
+
+    public string DedicatedVideoMemory => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_graphicsCapabilities?.PrimaryAdapter?.DedicatedMemoryMB ?? "—");
+
+    public string SharedVideoMemory => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_graphicsCapabilities?.PrimaryAdapter?.SharedMemoryMB ?? "—");
+
+    public string Direct3DFeatureLevel => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_graphicsCapabilities?.FeatureLevel ?? "Direct3D 11.0");
+
+    public string ActiveBackendText => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : _deviceProvider.ActiveBackendDescription;
+
+    public string HardwareAccelerationStatus => (_deviceProvider is null || !_deviceProvider.IsInitialized)
+        ? "Not initialized yet"
+        : (_deviceProvider.IsHardwareAccelerated ? "Hardware Accelerated" : "Software (WARP)");
+
     public string CapabilitiesSummaryText => _graphicsCapabilities?.SummaryText ?? string.Empty;
     public string FallbackNote => _deviceProvider?.ActiveMode == Models.Performance.RenderingMode.CompatibilityMode
         ? "Compatibility Mode uses Direct3D 11 WARP software rasterization for reliable operation on devices with unstable or restricted display drivers."
@@ -248,6 +273,32 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             : EnableGpuPresentation
                 ? "Direct3D 11 hardware pipeline active. Presentation Output is rendered with zero CPU readback."
                 : "Direct3D 11 hardware pipeline active. Presentation Output is rendered via SoftwareBitmap compatibility.";
+
+    public string? PresentationFallbackReason => _outputRenderer?.LastFailureReason;
+    public Visibility PresentationFallbackReasonVisibility => !string.IsNullOrWhiteSpace(PresentationFallbackReason)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public bool IsPresentationActive => _presentationStateService?.Status == PresentationStatus.Active;
+
+    public static string FormatPresentationPipelineStatus(bool isPresenting, bool isGpuConfigured, bool isGpuActive)
+    {
+        if (isPresenting)
+        {
+            if (isGpuConfigured && !isGpuActive)
+            {
+                return "Active: SoftwareBitmap (GPU Fallback)";
+            }
+
+            return isGpuActive
+                ? "Active: D3D11 GPU SwapChain (Direct)"
+                : "Active: SoftwareBitmap Compatibility";
+        }
+
+        return isGpuConfigured
+            ? "Selected: D3D11 GPU SwapChain (idle)"
+            : "Selected: SoftwareBitmap Compatibility (idle)";
+    }
 
     public bool CanToggleGpuPresentation =>
         _presentationStateService is null ||
@@ -318,6 +369,14 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         ? $"{CurrentPerformanceSnapshot.FramesDropped:N0} frames"
         : "—";
 
+    public string PreviewDroppedFramesText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null)
+        ? $"{CurrentPerformanceSnapshot.PreviewFramesDropped:N0} frames"
+        : "—";
+
+    public string OutputDroppedFramesText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null && IsPresentationActive)
+        ? $"{CurrentPerformanceSnapshot.OutputFramesDropped:N0} frames"
+        : "—";
+
     public string PresentationStartupLatencyText
     {
         get
@@ -354,20 +413,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string LivePresentationPipelineText
-    {
-        get
-        {
-            if (!EnablePerformanceDiagnostics || CurrentPerformanceSnapshot is null)
-            {
-                return EnableGpuPresentation ? "D3D11 GPU SwapChain (Direct)" : "SoftwareBitmap Compatibility";
-            }
-
-            return CurrentPerformanceSnapshot.IsGpuPresentationActive
-                ? "D3D11 GPU SwapChain (Direct)"
-                : "SoftwareBitmap Compatibility";
-        }
-    }
+    public string LivePresentationPipelineText => FormatPresentationPipelineStatus(
+        IsPresentationActive,
+        EnableGpuPresentation,
+        CurrentPerformanceSnapshot?.IsGpuPresentationActive ?? false);
 
     public string LiveGpuFramesCopiedText => (EnablePerformanceDiagnostics && CurrentPerformanceSnapshot is not null)
         ? $"{CurrentPerformanceSnapshot.GpuFramesCopied:N0}"
@@ -387,7 +436,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (_deviceProvider is null || !_deviceProvider.IsInitialized)
             {
-                return "Not Initialized";
+                return "Not initialized yet";
             }
 
             return _deviceProvider.ActiveBackendDescription;
@@ -400,7 +449,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (_deviceProvider is null || !_deviceProvider.IsInitialized)
             {
-                return "Not Initialized";
+                return "Not initialized yet";
             }
 
             return _deviceProvider.IsHardwareAccelerated ? "Hardware Accelerated" : "Software (WARP)";
@@ -417,7 +466,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (_deviceProvider is null || !_deviceProvider.IsInitialized)
             {
-                return "Not Initialized";
+                return "Not initialized yet";
             }
 
             int resets = CurrentPerformanceSnapshot?.GpuDeviceResetCount ?? 0;
@@ -702,6 +751,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LiveOutputFpsText));
         OnPropertyChanged(nameof(LivePreviewFpsText));
         OnPropertyChanged(nameof(DroppedFramesText));
+        OnPropertyChanged(nameof(PreviewDroppedFramesText));
+        OnPropertyChanged(nameof(OutputDroppedFramesText));
         OnPropertyChanged(nameof(PresentationStartupLatencyText));
         OnPropertyChanged(nameof(SourceSwitchLatencyText));
         OnPropertyChanged(nameof(LiveActiveBackendText));
@@ -712,15 +763,22 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LiveGpuFramesCopiedText));
         OnPropertyChanged(nameof(LiveGpuFramesPresentedText));
         OnPropertyChanged(nameof(LivePreviewReadbacksText));
+        OnPropertyChanged(nameof(PresentationFallbackReason));
+        OnPropertyChanged(nameof(PresentationFallbackReasonVisibility));
     }
 
     private void OnPresentationStatePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(IPresentationStateService.Status))
         {
+            OnPropertyChanged(nameof(IsPresentationActive));
             OnPropertyChanged(nameof(LiveOutputFpsText));
+            OnPropertyChanged(nameof(OutputDroppedFramesText));
+            OnPropertyChanged(nameof(LivePresentationPipelineText));
             OnPropertyChanged(nameof(CanToggleGpuPresentation));
             OnPropertyChanged(nameof(GpuPresentationSubtext));
+            OnPropertyChanged(nameof(PresentationFallbackReason));
+            OnPropertyChanged(nameof(PresentationFallbackReasonVisibility));
         }
     }
 

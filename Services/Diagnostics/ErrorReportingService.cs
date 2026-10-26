@@ -207,6 +207,37 @@ public sealed class ErrorReportingService : IErrorReportingService
         return incident;
     }
 
+    public void RecordRecoveredIncident(DiagnosticIncident incident)
+    {
+        ArgumentNullException.ThrowIfNull(incident);
+
+        lock (_stateLock)
+        {
+            _recentIncidents.Insert(0, incident);
+            if (_recentIncidents.Count > 20)
+            {
+                _recentIncidents.RemoveAt(_recentIncidents.Count - 1);
+            }
+        }
+
+        RecordEvent(
+            incident.Component,
+            $"RECONSTRUCTED INCIDENT {incident.Id}: {incident.SafeMessage}",
+            incident.Severity,
+            incident.HResult.HasValue ? $"HResult={incident.HResultHex}" : null);
+
+        PersistIncidentInternal(incident, isSynchronous: true);
+
+        try
+        {
+            IncidentReported?.Invoke(this, incident);
+        }
+        catch (Exception callbackEx)
+        {
+            Debug.WriteLine($"[ErrorReportingService] Error invoking IncidentReported handler: {callbackEx.Message}");
+        }
+    }
+
     public IReadOnlyList<DiagnosticIncident> GetRecentIncidents()
     {
         var incidentsMap = new Dictionary<string, DiagnosticIncident>(StringComparer.OrdinalIgnoreCase);

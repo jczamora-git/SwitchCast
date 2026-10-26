@@ -15,6 +15,7 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
     private readonly IHotkeyService _hotkeyService;
     private readonly IApplicationSettingsService _settingsService;
     private readonly Music.IBackgroundMusicService? _backgroundMusicService;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
 
     private int _isShuttingDown;
     private int _isShutdownApproved;
@@ -27,7 +28,8 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
         IPresenterDockService presenterDockService,
         IHotkeyService hotkeyService,
         IApplicationSettingsService settingsService,
-        Music.IBackgroundMusicService? backgroundMusicService = null)
+        Music.IBackgroundMusicService? backgroundMusicService = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _presentationCoordinator = presentationCoordinator ?? throw new ArgumentNullException(nameof(presentationCoordinator));
         _captureCoordinator = captureCoordinator ?? throw new ArgumentNullException(nameof(captureCoordinator));
@@ -36,6 +38,7 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
         _hotkeyService = hotkeyService ?? throw new ArgumentNullException(nameof(hotkeyService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _backgroundMusicService = backgroundMusicService;
+        _sessionDiagnostics = sessionDiagnostics;
     }
 
     public bool IsShutdownApproved => Volatile.Read(ref _isShutdownApproved) == 1;
@@ -62,6 +65,8 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
         }
 
         ApproveShutdown();
+        _sessionDiagnostics?.UpdateState("ShuttingDown");
+        _sessionDiagnostics?.RecordBreadcrumb("Coordinated application shutdown initiated");
         Debug.WriteLine("[ApplicationLifecycleService] Beginning coordinated application shutdown...");
 
         // 1. Stop active presentation safely
@@ -145,6 +150,7 @@ public sealed class ApplicationLifecycleService : IApplicationLifecycleService
             Debug.WriteLine($"[ApplicationLifecycleService] Error saving settings during shutdown: {ex.Message}");
         }
 
+        _sessionDiagnostics?.MarkCleanExit();
         Debug.WriteLine("[ApplicationLifecycleService] Coordinated application shutdown completed.");
     }
 }

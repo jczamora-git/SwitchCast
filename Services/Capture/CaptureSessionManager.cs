@@ -215,7 +215,7 @@ public sealed class CaptureSessionManager : ICaptureSessionManager
         // Pacing & Backpressure: If previous frame conversion is still running, drain and drop this frame
         if (Interlocked.CompareExchange(ref _isProcessingFrame, 1, 0) != 0)
         {
-            _metricsService?.RecordFrameDropped();
+            _metricsService?.RecordPreviewFrameDropped();
             try
             {
                 using var skipped = sender.TryGetNextFrame();

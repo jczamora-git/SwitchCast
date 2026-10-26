@@ -32,6 +32,10 @@ public partial class App : Application
     {
         try
         {
+            var sessionDiag = Services?.GetService<SwitchCast.Services.Diagnostics.ISessionDiagnosticsService>();
+            sessionDiag?.RecordBreadcrumb($"Crash (Xaml.UnhandledException): {e.Exception.GetType().Name} (0x{e.Exception.HResult:X8}) - {e.Message}");
+            sessionDiag?.MarkIncidentRecorded();
+
             SwitchCast.Services.Diagnostics.SwitchCastDiagnostics.LogCritical(
                 "App",
                 "UnhandledException",
@@ -49,10 +53,13 @@ public partial class App : Application
     {
         try
         {
+            var sessionDiag = Services?.GetService<SwitchCast.Services.Diagnostics.ISessionDiagnosticsService>();
             if (e.ExceptionObject is Exception ex)
             {
+                sessionDiag?.RecordBreadcrumb($"Crash (AppDomain.UnhandledException, IsTerminating={e.IsTerminating}): {ex.GetType().Name} (0x{ex.HResult:X8}) - {ex.Message}");
                 if (e.IsTerminating)
                 {
+                    sessionDiag?.MarkIncidentRecorded();
                     SwitchCast.Services.Diagnostics.SwitchCastDiagnostics.LogCritical(
                         "AppDomain",
                         "UnhandledException",
@@ -71,6 +78,7 @@ public partial class App : Application
             }
             else
             {
+                sessionDiag?.RecordBreadcrumb($"Crash (AppDomain.UnhandledException): Non-exception object {e.ExceptionObject}");
                 SwitchCast.Services.Diagnostics.SwitchCastDiagnostics.LogWarning("AppDomain", "UnhandledException", $"Non-exception object: {e.ExceptionObject}");
             }
         }
@@ -84,6 +92,8 @@ public partial class App : Application
     {
         try
         {
+            var sessionDiag = Services?.GetService<SwitchCast.Services.Diagnostics.ISessionDiagnosticsService>();
+            sessionDiag?.RecordBreadcrumb($"TaskScheduler UnobservedTaskException: {e.Exception.GetType().Name} - {e.Exception.Message}");
             SwitchCast.Services.Diagnostics.SwitchCastDiagnostics.LogException(
                 "TaskScheduler",
                 "UnobservedTaskException",
@@ -199,6 +209,7 @@ public partial class App : Application
         services.AddSingleton<SwitchCast.Services.Diagnostics.IDiagnosticRedactionService, SwitchCast.Services.Diagnostics.DiagnosticRedactionService>();
         services.AddSingleton<SwitchCast.Services.Diagnostics.IDiagnosticReportBuilder, SwitchCast.Services.Diagnostics.DiagnosticReportBuilder>();
         services.AddSingleton<SwitchCast.Services.Diagnostics.IErrorReportingService, SwitchCast.Services.Diagnostics.ErrorReportingService>();
+        services.AddSingleton<SwitchCast.Services.Diagnostics.ISessionDiagnosticsService, SwitchCast.Services.Diagnostics.SessionDiagnosticsService>();
 
         // Performance & Capability Services
         services.AddSingleton<SwitchCast.Services.Performance.IGraphicsCapabilityService, SwitchCast.Services.Performance.GraphicsCapabilityService>();
@@ -227,6 +238,11 @@ public partial class App : Application
         // Preload persistent user settings before initializing UI
         var settingsService = Services.GetRequiredService<IApplicationSettingsService>();
         await settingsService.LoadSettingsAsync();
+
+        // Check for unclean shutdown in previous session and initialize current session
+        var sessionDiagnostics = Services.GetRequiredService<SwitchCast.Services.Diagnostics.ISessionDiagnosticsService>();
+        sessionDiagnostics.CheckAndRecoverPreviousUncleanSession();
+        sessionDiagnostics.InitializeSession(settingsService.CurrentSettings.EnableGpuPresentation);
 
         // Preload background music playlists
         var backgroundMusicService = Services.GetRequiredService<Services.Music.IBackgroundMusicService>();

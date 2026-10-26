@@ -40,6 +40,11 @@ public interface IErrorReportingService
         string? presentationState = null);
 
     /// <summary>
+    /// Stores and publishes a reconstructed incident from an unclean previous session.
+    /// </summary>
+    void RecordRecoveredIncident(DiagnosticIncident incident);
+
+    /// <summary>
     /// Returns the recent diagnostic incidents recorded during this or recent sessions.
     /// </summary>
     IReadOnlyList<DiagnosticIncident> GetRecentIncidents();

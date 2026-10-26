@@ -36,6 +36,13 @@ public sealed partial class SettingsPage : Page
 
     public SettingsViewModel ViewModel { get; }
 
+    public Microsoft.UI.Xaml.Media.Brush GetPipelineForeground(bool isPresenting)
+    {
+        return (Microsoft.UI.Xaml.Media.Brush)(isPresenting
+            ? Application.Current.Resources["AppAccentBrush"]
+            : Application.Current.Resources["AppTextSecondaryBrush"]);
+    }
+
     private void OnContentPanelSizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateAdaptiveLayouts(e.NewSize.Width);

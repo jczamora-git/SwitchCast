@@ -48,6 +48,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
     private readonly object _stopLock = new();
     private bool _showPresentationCursor = true;
     private readonly Services.Presenter.IPresenterWindowCoordinator? _presenterWindowCoordinator;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
 
     [ObservableProperty]
     private string? _lastErrorMessage;
@@ -68,7 +69,8 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         IApplicationSettingsService? settingsService = null,
         Services.Music.IBackgroundMusicService? backgroundMusicService = null,
         Services.Performance.IPerformanceMetricsService? performanceMetricsService = null,
-        Services.Presenter.IPresenterWindowCoordinator? presenterWindowCoordinator = null)
+        Services.Presenter.IPresenterWindowCoordinator? presenterWindowCoordinator = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
         _presentationWindowService = presentationWindowService ?? throw new ArgumentNullException(nameof(presentationWindowService));
@@ -86,6 +88,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         _backgroundMusicService = backgroundMusicService;
         _performanceMetricsService = performanceMetricsService;
         _presenterWindowCoordinator = presenterWindowCoordinator;
+        _sessionDiagnostics = sessionDiagnostics;
 
         if (_settingsService is not null)
         {
@@ -513,6 +516,9 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 _presentationStateService.SetStatus(PresentationStatus.Active);
             }
 
+            _sessionDiagnostics?.UpdateState("Presenting");
+            _sessionDiagnostics?.RecordBreadcrumb($"Presentation started [Source: {targetSource.Type}]");
+
             if (_settingsService?.CurrentSettings.AutoOpenPresenterDock != false)
             {
                 if (_presenterWindowCoordinator is not null)
@@ -618,6 +624,9 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _presentationStateService.SetActiveSource(null);
             _presentationStateService.SetForegroundSource(null);
             _presentationStateService.SetStatus(PresentationStatus.Idle);
+
+            _sessionDiagnostics?.UpdateState(isShuttingDown ? "ShuttingDown" : "Idle");
+            _sessionDiagnostics?.RecordBreadcrumb($"Presentation stopped [isShuttingDown={isShuttingDown}]");
             LastErrorMessage = null;
 
             // 7. Close presenter windows and presentation output window on stop (triggers PresentationWindow.Cleanup)
@@ -660,6 +669,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         Volatile.Write(ref _targetRequestedPresentationSource, newSource);
 
         Debug.WriteLine($"[PresentationCoordinator] SwitchPresentation requested seq={sequence} target={newSource.Id} type={newSource.Type}");
+        _sessionDiagnostics?.RecordBreadcrumb($"Presentation source switch requested [Target: {newSource.Type}]");
 
         var switchSw = Stopwatch.StartNew();
 

@@ -20,6 +20,8 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
     private long _previewFramesPresented;
     private long _outputFramesPresented;
     private long _framesDropped;
+    private long _previewFramesDropped;
+    private long _outputFramesDropped;
     private int _frameQueueDepth;
     private int _deviceResetCount;
     private int _mediaStallCount;
@@ -128,6 +130,35 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
     public void RecordFrameDropped()
     {
         Interlocked.Increment(ref _framesDropped);
+        Interlocked.Increment(ref _previewFramesDropped);
+    }
+
+    public void RecordPreviewFrameDropped()
+    {
+        Interlocked.Increment(ref _framesDropped);
+        Interlocked.Increment(ref _previewFramesDropped);
+    }
+
+    public void RecordOutputFrameDropped()
+    {
+        Interlocked.Increment(ref _framesDropped);
+        Interlocked.Increment(ref _outputFramesDropped);
+    }
+
+    public void ResetOutputCounters()
+    {
+        long oldOutputDrops = Interlocked.Exchange(ref _outputFramesDropped, 0);
+        if (oldOutputDrops > 0)
+        {
+            Interlocked.Add(ref _framesDropped, -oldOutputDrops);
+        }
+        Interlocked.Exchange(ref _outputFramesPresented, 0);
+        Interlocked.Exchange(ref _outputFramesInWindow, 0);
+        Interlocked.Exchange(ref _gpuPresentsCompleted, 0);
+        Interlocked.Exchange(ref _gpuFramesSubmitted, 0);
+        Interlocked.Exchange(ref _gpuFramesCopied, 0);
+        Interlocked.Exchange(ref _gpuRenderFailures, 0);
+        Volatile.Write(ref _currentOutputFps, 0);
     }
 
     public void SetFrameQueueDepth(int depth)
@@ -202,6 +233,8 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
         Interlocked.Exchange(ref _previewFramesPresented, 0);
         Interlocked.Exchange(ref _outputFramesPresented, 0);
         Interlocked.Exchange(ref _framesDropped, 0);
+        Interlocked.Exchange(ref _previewFramesDropped, 0);
+        Interlocked.Exchange(ref _outputFramesDropped, 0);
         Interlocked.Exchange(ref _frameQueueDepth, 0);
         Interlocked.Exchange(ref _deviceResetCount, 0);
         Interlocked.Exchange(ref _mediaStallCount, 0);
@@ -282,6 +315,8 @@ public sealed class PerformanceMetricsService : IPerformanceMetricsService
             FramesCaptured = Volatile.Read(ref _framesCaptured),
             FramesPresented = Volatile.Read(ref _outputFramesPresented),
             FramesDropped = Volatile.Read(ref _framesDropped),
+            PreviewFramesDropped = Volatile.Read(ref _previewFramesDropped),
+            OutputFramesDropped = Volatile.Read(ref _outputFramesDropped),
             FrameQueueDepth = Volatile.Read(ref _frameQueueDepth),
             ProcessWorkingSetBytes = workingSet,
             ProcessPrivateBytes = privateBytes,

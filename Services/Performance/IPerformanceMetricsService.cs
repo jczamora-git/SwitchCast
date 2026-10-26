@@ -49,6 +49,21 @@ public interface IPerformanceMetricsService
     void RecordFrameDropped();
 
     /// <summary>
+    /// Records a dropped or superseded in-app preview frame.
+    /// </summary>
+    void RecordPreviewFrameDropped();
+
+    /// <summary>
+    /// Records a dropped or superseded presentation output frame.
+    /// </summary>
+    void RecordOutputFrameDropped();
+
+    /// <summary>
+    /// Resets presentation output counters on each presentation start.
+    /// </summary>
+    void ResetOutputCounters();
+
+    /// <summary>
     /// Updates current frame queue depth.
     /// </summary>
     void SetFrameQueueDepth(int depth);

@@ -22,6 +22,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
     private readonly IApplicationSettingsService _settingsService;
     private readonly Performance.IPerformanceMetricsService? _metricsService;
     private readonly IPresentationStateService? _presentationStateService;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private readonly Direct3D11PresentationRenderer _softwareRenderer;
     private readonly Direct3D11GpuPresentationRenderer _gpuRenderer;
 
@@ -34,12 +35,14 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
         IApplicationSettingsService settingsService,
         Performance.IPerformanceMetricsService? metricsService = null,
         DispatcherQueue? dispatcherQueue = null,
-        IPresentationStateService? presentationStateService = null)
+        IPresentationStateService? presentationStateService = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _deviceProvider = deviceProvider ?? throw new ArgumentNullException(nameof(deviceProvider));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _metricsService = metricsService;
         _presentationStateService = presentationStateService;
+        _sessionDiagnostics = sessionDiagnostics;
 
         _softwareRenderer = new Direct3D11PresentationRenderer(metricsService);
         _gpuRenderer = new Direct3D11GpuPresentationRenderer(deviceProvider, metricsService, dispatcherQueue);
@@ -123,12 +126,14 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
                 return;
             }
 
+            _metricsService?.ResetOutputCounters();
             EvaluateRendererModeUnsafe();
         }
     }
 
     private void OnEnableGpuPresentationChanged(object? sender, bool enabled)
     {
+        _sessionDiagnostics?.RecordBreadcrumb($"GPU presentation toggle changed: {enabled}");
         lock (_lock)
         {
             if (_isDisposed)
@@ -175,6 +180,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
             {
                 _isGpuActive = true;
                 _metricsService?.SetGpuPresentationActive(true);
+                _sessionDiagnostics?.RecordBreadcrumb("Renderer mode selected: Direct3D11 GPU SwapChain");
                 SwitchCastDiagnostics.LogInfo(
                     nameof(PresentationOutputRendererCoordinator),
                     "Direct3D 11 GPU presentation path successfully activated.");
@@ -185,6 +191,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
             _isGpuActive = false;
             _metricsService?.SetGpuPresentationActive(false);
             _metricsService?.RecordSoftwareFallbackActivated();
+            _sessionDiagnostics?.RecordBreadcrumb($"Renderer mode selected: SoftwareBitmap (GPU init failed: {_gpuRenderer.LastFailureReason ?? "Unknown"})");
             SwitchCastDiagnostics.LogWarning(
                 nameof(PresentationOutputRendererCoordinator),
                 $"GPU presentation initialization failed ({_gpuRenderer.LastFailureReason ?? "Unknown error"}). Cleanly fell back to SoftwareBitmap compatibility renderer.");
@@ -194,6 +201,7 @@ public sealed class PresentationOutputRendererCoordinator : IPresentationOutputR
             _gpuRenderer.DetachFromPanel();
             _isGpuActive = false;
             _metricsService?.SetGpuPresentationActive(false);
+            _sessionDiagnostics?.RecordBreadcrumb("Renderer mode selected: SoftwareBitmap Compatibility");
 
             if (experimentalEnabled && !hardwareSupported)
             {

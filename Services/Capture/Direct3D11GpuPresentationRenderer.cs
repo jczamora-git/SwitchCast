@@ -237,7 +237,7 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
         // Bounded latest-frame-wins pacing gate: drop frame if previous present is in-flight
         if (Interlocked.CompareExchange(ref _isProcessingFrame, 1, 0) != 0)
         {
-            _metricsService?.RecordFrameDropped();
+            _metricsService?.RecordOutputFrameDropped();
             return Task.CompletedTask;
         }
 

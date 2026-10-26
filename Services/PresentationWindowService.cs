@@ -10,12 +10,16 @@ namespace SwitchCast.Services;
 public sealed class PresentationWindowService : IPresentationWindowService
 {
     private readonly IWindowActivationService? _windowActivationService;
+    private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private PresentationWindow? _window;
     private PresentationDisplayMode _displayMode = PresentationDisplayMode.Windowed;
 
-    public PresentationWindowService(IWindowActivationService? windowActivationService = null)
+    public PresentationWindowService(
+        IWindowActivationService? windowActivationService = null,
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
     {
         _windowActivationService = windowActivationService;
+        _sessionDiagnostics = sessionDiagnostics;
     }
 
     public bool IsWindowOpen => _window is not null;
@@ -36,11 +40,13 @@ public sealed class PresentationWindowService : IPresentationWindowService
             _window.Closed += OnWindowClosed;
             _window.DisplayModeChanged += OnWindowDisplayModeChanged;
             _window.Activate();
+            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window opened");
             WindowOpened?.Invoke(this, EventArgs.Empty);
         }
         else
         {
             _window.Activate();
+            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window activated");
             WindowOpened?.Invoke(this, EventArgs.Empty);
         }
 
@@ -65,6 +71,7 @@ public sealed class PresentationWindowService : IPresentationWindowService
             target.Cleanup();
             target.Close();
             _displayMode = PresentationDisplayMode.Windowed;
+            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window closed");
             WindowClosed?.Invoke(this, EventArgs.Empty);
             DisplayModeChanged?.Invoke(this, PresentationDisplayMode.Windowed);
         }

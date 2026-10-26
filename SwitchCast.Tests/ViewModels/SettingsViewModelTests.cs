@@ -193,10 +193,10 @@ public class SettingsViewModelTests
         Assert.Equal("0 frames", vm.DroppedFramesText);
         Assert.Equal("Not Available", vm.PresentationStartupLatencyText);
         Assert.Equal("Not Available", vm.SourceSwitchLatencyText);
-        Assert.Equal("Not Initialized", vm.LiveActiveBackendText);
-        Assert.Equal("Not Initialized", vm.LiveHardwareAccelerationText);
+        Assert.Equal("Not initialized yet", vm.LiveActiveBackendText);
+        Assert.Equal("Not initialized yet", vm.LiveHardwareAccelerationText);
         Assert.Equal("0", vm.DeviceResetCountText);
-        Assert.Equal("Not Initialized", vm.PipelineRecoveryStatusText);
+        Assert.Equal("Not initialized yet", vm.PipelineRecoveryStatusText);
         Assert.Equal("Unsupported", vm.GpuUtilizationText);
     }
 
@@ -268,5 +268,73 @@ public class SettingsViewModelTests
         mockState.Raise(s => s.PropertyChanged += null, new System.ComponentModel.PropertyChangedEventArgs(nameof(IPresentationStateService.Status)));
 
         Assert.Equal("60.0 FPS", vm.LiveOutputFpsText);
+    }
+
+    [Theory]
+    [InlineData(false, true, true, "Selected: D3D11 GPU SwapChain (idle)")]
+    [InlineData(false, false, false, "Selected: SoftwareBitmap Compatibility (idle)")]
+    [InlineData(true, true, true, "Active: D3D11 GPU SwapChain (Direct)")]
+    [InlineData(true, true, false, "Active: SoftwareBitmap (GPU Fallback)")]
+    [InlineData(true, false, false, "Active: SoftwareBitmap Compatibility")]
+    public void FormatPresentationPipelineStatus_ReturnsExpectedLabel(bool isPresenting, bool isGpuConfigured, bool isGpuActive, string expected)
+    {
+        var result = SettingsViewModel.FormatPresentationPipelineStatus(isPresenting, isGpuConfigured, isGpuActive);
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void SeparateDroppedFramesText_DisplaysAppropriateValues()
+    {
+        var mockMetrics = new Mock<IPerformanceMetricsService>();
+        mockMetrics.Setup(m => m.GetCurrentSnapshot()).Returns(new PerformanceSnapshot
+        {
+            PreviewFramesDropped = 42,
+            OutputFramesDropped = 7
+        });
+
+        var mockState = new Mock<IPresentationStateService>();
+        mockState.SetupGet(s => s.Status).Returns(PresentationStatus.Idle);
+
+        var vm = new SettingsViewModel(
+            _mockSettingsService.Object,
+            metricsService: mockMetrics.Object,
+            presentationStateService: mockState.Object);
+
+        vm.EnablePerformanceDiagnostics = true;
+
+        // When not presenting, preview shows count, output shows dash "—"
+        Assert.Equal("42 frames", vm.PreviewDroppedFramesText);
+        Assert.Equal("—", vm.OutputDroppedFramesText);
+
+        // When presenting, output shows count
+        mockState.SetupGet(s => s.Status).Returns(PresentationStatus.Active);
+        Assert.Equal("7 frames", vm.OutputDroppedFramesText);
+    }
+
+    [Fact]
+    public void PresentationFallbackReason_ReflectsRendererFailureReason()
+    {
+        var mockRenderer = new Mock<IPresentationOutputRenderer>();
+        mockRenderer.SetupGet(r => r.LastFailureReason).Returns("DXGI_ERROR_DEVICE_RESET");
+
+        var vm = new SettingsViewModel(
+            _mockSettingsService.Object,
+            outputRenderer: mockRenderer.Object);
+
+        Assert.Equal("DXGI_ERROR_DEVICE_RESET", vm.PresentationFallbackReason);
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Visible, vm.PresentationFallbackReasonVisibility);
+    }
+
+    [Fact]
+    public void PresentationFallbackReason_EmptyHidesRow()
+    {
+        var mockRenderer = new Mock<IPresentationOutputRenderer>();
+        mockRenderer.SetupGet(r => r.LastFailureReason).Returns(string.Empty);
+
+        var vm = new SettingsViewModel(
+            _mockSettingsService.Object,
+            outputRenderer: mockRenderer.Object);
+
+        Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationFallbackReasonVisibility);
     }
 }

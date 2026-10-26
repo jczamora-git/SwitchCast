@@ -174,4 +174,36 @@ public class PerformanceMetricsServiceTests
         Assert.Equal(0, snapshot.GpuRenderFailures);
         Assert.Equal(0, snapshot.SoftwareFallbackActivations);
     }
+
+    [Fact]
+    public void SeparateDropCounters_IncrementAndResetCorrectly()
+    {
+        var service = new PerformanceMetricsService();
+
+        service.RecordPreviewFrameDropped();
+        service.RecordPreviewFrameDropped();
+        service.RecordOutputFrameDropped();
+
+        var snapshot = service.GetCurrentSnapshot();
+        Assert.Equal(2, snapshot.PreviewFramesDropped);
+        Assert.Equal(1, snapshot.OutputFramesDropped);
+        Assert.Equal(3, snapshot.FramesDropped);
+
+        // ResetOutputCounters should clear output drops and GPU presents, but preserve preview drops
+        service.RecordGpuPresentCompleted();
+        service.ResetOutputCounters();
+
+        snapshot = service.GetCurrentSnapshot();
+        Assert.Equal(2, snapshot.PreviewFramesDropped);
+        Assert.Equal(0, snapshot.OutputFramesDropped);
+        Assert.Equal(2, snapshot.FramesDropped);
+        Assert.Equal(0, snapshot.GpuPresentsCompleted);
+
+        // Full reset clears preview drops too
+        service.Reset();
+        snapshot = service.GetCurrentSnapshot();
+        Assert.Equal(0, snapshot.PreviewFramesDropped);
+        Assert.Equal(0, snapshot.OutputFramesDropped);
+        Assert.Equal(0, snapshot.FramesDropped);
+    }
 }

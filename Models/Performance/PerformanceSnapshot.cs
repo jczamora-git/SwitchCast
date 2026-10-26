@@ -14,6 +14,8 @@ public sealed class PerformanceSnapshot
     public long FramesCaptured { get; init; }
     public long FramesPresented { get; init; }
     public long FramesDropped { get; init; }
+    public long PreviewFramesDropped { get; init; }
+    public long OutputFramesDropped { get; init; }
     public int FrameQueueDepth { get; init; }
     public long ProcessWorkingSetBytes { get; init; }
     public long ProcessPrivateBytes { get; init; }
