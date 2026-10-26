@@ -8,6 +8,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
 ---
+## [Unreleased — GPU Toggle Hot-Swap Fix & SwitchDeck Stop Button] - 2026-10-26 (working version 1.5.9-unreleased)
+
+### Fixed (fix / gpu / presenter / capture)
+- **Secondary Session Crash on Presentation Start (`Views/PresenterDockTriggerWindow.cs`)**:
+  - Replaced instance WNDPROC delegate registered in static `RegisterClassEx` atom with a static `s_staticWndProc` and `s_instances` concurrent dictionary, eliminating the CoreCLR FailFast crash (`A callback was made on a garbage collected delegate`).
+- **GPU Hot-Swap Safety & UI Thread Marshaling (`Services/Capture/Direct3D11GpuPresentationRenderer.cs`, `Services/PresentationWindowService.cs`)**:
+  - Ensured `SetSwapChainOnPanel(IntPtr.Zero)` in `DetachFromPanelInternal()` is marshaled safely to the UI thread via `_dispatcherQueue`.
+  - Added UI-thread marshaling to `PresentationWindowService.ShowPresentationWindow()` and `ClosePresentationWindow()`.
+
+### Added (feat / deck / presentation)
+- **SwitchDeck Stop Presentation Button (`Views/PresenterDockWindow.xaml`)**:
+  - Added dedicated Stop Presentation button (`&#xE71A;`) in the expanded Presentation controls group wired to `ViewModel.StopPresentationCommand` with `IsEnabled` bound to `ViewModel.IsPresenting`.
+
+---
+## [Unreleased — Settings Page Missing Resource Crash Fix & Session Diagnostics I/O Deferral] - 2026-10-26 (working version 1.5.8-unreleased)
+
+### Fixed (fix / settings / xaml / diagnostics)
+- **Settings Page Native Fail-Fast Crash (`App.xaml`, `Views/SettingsPage.xaml.cs`)**:
+  - Defined missing `AppWarningBrush` in `App.xaml` for both Dark (`#FFB900`) and Light (`#B75C00`) theme dictionaries, resolving `XamlParseException (0x802B000A)` and eliminating the `0xc000027b` native fail-fast crash when opening Settings.
+  - Made `GetPipelineForeground` in `SettingsPage.xaml.cs` fully null-safe with color fallbacks if resources are uninitialized.
+- **Session Diagnostics Constructor I/O Deferral (`Services/Diagnostics/SessionDiagnosticsService.cs`)**:
+  - Removed synchronous `Directory.CreateDirectory` and `File.GetLastWriteTimeUtc` from the constructor, moving directory creation and build timestamp retrieval to on-demand write paths.
+
+---
 ## [Unreleased — Performance Telemetry Clarity & Native Crash Incident Reconstruction] - 2026-10-26 (working version 1.5.7-unreleased)
 
 ### Added (feat / diagnostics / telemetry)

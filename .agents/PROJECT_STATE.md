@@ -1,16 +1,16 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `ff2cb96`
+- **Verified-after-commit**: `13e4e1d`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat ff2cb96..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
-If code changes exist beyond `ff2cb96`, inspect only the commit titles via `git log ff2cb96..HEAD --oneline`.
+This digest is fresh if `git diff --stat 13e4e1d..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
+If code changes exist beyond `13e4e1d`, inspect only the commit titles via `git log 13e4e1d..HEAD --oneline`.
 
 ## 2. Version & Test Status
-- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.7-unreleased`.
-- **Test Status**: **623 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.9-unreleased`.
+- **Test Status**: **628 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
 - **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic unless explicitly assigned.
@@ -37,16 +37,16 @@ Run commands sequentially; wait for actual exit results before proceeding:
 ## 6. Code Map (Verified Paths)
 - `SwitchCast.csproj` — Single unpackaged WinUI 3 desktop application (`win-x64`, .NET 8.0).
 - `Models/` — Data contracts, hotkeys, settings, diagnostics (`Models/Diagnostics/SessionDiagnosticsModels.cs`).
-- `Services/` — Platform, capture, diagnostics (`Services/Diagnostics/SessionDiagnosticsService.cs`, `Services/Performance/`).
+- `Services/` — Platform, capture, diagnostics (`Services/Diagnostics/SessionDiagnosticsService.cs`, `Services/Performance/`, `Services/Capture/Direct3D11GpuPresentationRenderer.cs`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `SettingsViewModel.cs`).
-- `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`).
-- `SwitchCast.Tests/` — 623 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`, `PresenterDockTriggerWindow.cs`).
+- `SwitchCast.Tests/` — 628 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).
 - [x] Dedicated Presentation Output Window (borderless, multi-display targeting, fullscreen support).
-- [x] GPU-Resident Presentation Pipeline (synchronized mode switching, fallback diagnostics, lock-step session framing).
-- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, 1080 DIP width).
+- [x] GPU-Resident Presentation Pipeline (synchronized mode switching, fallback diagnostics, lock-step session framing, thread-safe teardown).
+- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, dedicated Stop Presentation button, 1080 DIP width).
 - [x] Desktop Annotation Overlay (dual-mode Pointer/Draw, capture-excluded `WDA_EXCLUDEFROMCAPTURE`).
 - [x] Music Player Floating Window (fixed 360x420 DIP viewport, playlist view, background persistence).
 - [x] Music Library & Playlists Page (in-dashboard playlist management, audio playback controls).
@@ -59,7 +59,10 @@ Run commands sequentially; wait for actual exit results before proceeding:
 2. **Minimized Window OS Policy**: Windows Graphics Capture does not produce new frames for minimized windows until restored.
 
 ## 9. Next Recommended Task
-Perform manual interactive desktop verification checklist (1)-(7) from telemetry & crash reconstruction task.
+Perform manual interactive desktop verification:
+1. The Repro: Launch (GPU OFF) -> Start Presenting -> Stop -> Toggle GPU ON -> Start Presenting (verify clean rendering).
+2. Launch with GPU ON -> Start Presenting (verify direct swapchain rendering).
+3. SwitchDeck Stop: Click dedicated Stop button on SwitchDeck (verify presentation stops cleanly).
 
 ## 10. Harness Pointers
 - **Last Task Handoff**: [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)

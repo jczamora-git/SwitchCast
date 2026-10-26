@@ -1,49 +1,61 @@
-# SwitchCast Development Handoff
+# SWITCHCAST — AGENT TASK HANDOFF
 
-## 1. Current State & Task Summary
-- **Task**:
-  - (A) Fix misleading/mixed telemetry on `Settings > Performance` page (idle vs active styling, separate preview vs output frame drops, honest idle D3D text, visible fallback diagnostics, zero disk telemetry).
-  - (B) Native crash incident reconstruction (session marker `current.json`, 100-entry state transition ring buffer, offline Windows Event Log / minidump lookup, Critical incident generation on next launch, unhandled exception correlation, retention cap).
-- **Code Commit**: `ff2cb96` — `feat(diagnostics): add session crash breadcrumbs and separate presentation telemetry counters`
-- **Verified-after-commit**: `ff2cb96`
-- **Validation**: 100% build & automated test pass across Debug/Release x64 (623 unit/regression tests passing).
+- **Task**: Fix GPU Toggle Runtime Crash & Add SwitchDeck Stop Button
+- **Date**: 2026-10-26
+- **Branch**: `feature/modular-presenter-workspace`
+- **Working Version**: `1.5.9-unreleased` (`SwitchCast.csproj` remains `1.5.1`)
+- **Status**: Implemented & Automated Verification Passed (Gates 1, 2, 3)
 
-## 2. Root Cause & Context
-- **Misleading Idle Telemetry**:
-  - Presentation Pipeline was previously displayed with an active accent color even when the app was idle, and dropped frame counts were combined between preview and presentation output.
-  - At idle startup before presentation, Direct3D Level, Graphics Adapter, and Active Backend reported default or live-looking values before hardware initialization.
-- **Native Crash Silence**:
-  - When native fail-fast crashes occur (e.g. `0xc000027b` in `Microsoft.ui.xaml.dll` / `combase.dll`), the process terminates abruptly before managed exception handlers or error logging can persist an incident.
-  - Diagnostics showed no record on next launch, making root-cause diagnosis difficult without manual Event Viewer inspection.
+---
 
-## 3. Implemented Fixes
-1. **Part A — Settings Performance Clarity**:
-   - **Pure Pipeline Formatting Function**: Added `FormatPresentationPipelineStatus(bool isPresenting, bool isGpuConfigured, bool isGpuActive)` returning `"Selected: ... (idle)"` in neutral style when idle, and `"Active: ..."` in accent style when presenting (including `"Active: SoftwareBitmap (GPU Fallback)"`). Bound in [SettingsPage.xaml](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Views/SettingsPage.xaml) and [SettingsViewModel.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/ViewModels/SettingsViewModel.cs).
-   - **Separated Drop Counters**: Split into "Preview Dropped / Superseded" (frames skipped during preview conversion) and "Output Dropped / Superseded" (swapchain presentation pacing drops). Output counters reset at presentation start and display "—" when idle.
-   - **Honest Idle D3D Diagnostics**: Display `"Not initialized yet"` for Active Backend, Graphics Adapter, Direct3D Level, and Pipeline Recovery when Direct3D device is uninitialized. GPU utilization remains `"Unsupported"`.
-   - **Hardware Fallback Diagnostic Row**: Added row bound to `IPresentationOutputRenderer.LastFailureReason`, visible only when non-empty.
-   - **Zero Disk Writes**: Kept performance telemetry in-memory; no file I/O added.
+## 1. Problem Statements & Root Cause Analysis
 
-2. **Part B — Native Crash Incident Reconstruction**:
-   - **Session Marker (`current.json`)**: Written to `%LOCALAPPDATA%\SwitchCast\Sessions\current.json` on startup in [SessionDiagnosticsService.cs](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/Services/Diagnostics/SessionDiagnosticsService.cs) with `cleanExit = false`. `ApplicationLifecycleService` marks `cleanExit = true` only upon orderly shutdown completion.
-   - **State Transition Breadcrumbs**: 100-entry ring buffer recording sanitized state transitions (presentation start/stop, source switches, GPU toggle, renderer activation, floating presenter window state changes, shutdown begin). Flushed atomically to `current.json`.
-   - **Incident Reconstruction**: On launch, if `cleanExit == false` and `hasRecordedIncident == false`, creates a Critical incident (`SC-YYYYMMDD-XXXXXXXX`, category `App`, title `Previous session ended unexpectedly`, marked `reconstructed after restart`).
-   - **Offline Local Lookups**:
-     - Windows Event Log: Queries `wevtutil.exe` for Event ID 1000/1026 for `SwitchCast.exe` within the session timeframe to extract exception code, faulting module, and offset without third-party dependencies.
-     - Minidump search: Locates newest matching dump file path in `%LOCALAPPDATA%\CrashDumps`.
-     - All paths and messages are sanitized via `IDiagnosticRedactionService`.
-   - **Managed Exception Correlation**: `App.xaml.cs` unhandled exception handlers record breadcrumbs, flush state, and call `MarkIncidentRecorded()` to prevent duplicate incidents on restart.
-   - **Retention**: Keeps last 10 session archive files (`session-*.json`).
+### A. GPU Toggle Runtime Crash (Secondary Session FailFast)
+- **Symptom**: Launch app with GPU toggle OFF -> Start presenting (SoftwareBitmap) -> Stop presenting -> Toggle GPU ON at runtime in Settings -> Start presenting -> App hangs and crashes.
+- **Evidence & Root Cause Discovery**:
+  - Windows Event Viewer Application Error logs showed a critical crash at 2:50:08 PM (`0x80131623` FailFast in `coreclr.dll`).
+  - The exact message was: `A callback was made on a garbage collected delegate of type 'SwitchCast!SwitchCast.Views.PresenterDockTriggerWindow+WNDPROC::Invoke'`.
+  - In `PresenterDockTriggerWindow.cs`, the static window class `SwitchCast_DockTriggerWindow` was registered once with `_atom`, but its `lpfnWndProc` was passed an instance delegate `_wndProc`. When presentation stopped, the first `PresenterDockWindow` was closed and collected by GC. When presentation started a second time (e.g. after toggling GPU in Settings), `AutoOpenPresenterDock` instantiated a new dock, which invoked `CreateWindowEx` using the already-registered atom. The OS dispatched `WM_NCCREATE` into the collected delegate function pointer, causing an immediate CLR FailFast crash.
+  - Additionally, `Direct3D11GpuPresentationRenderer.DetachFromPanelInternal()` called `NativeDirect3D11.SetSwapChainOnPanel(_swapChainPanel, IntPtr.Zero)` synchronously from background threads, and `PresentationWindowService` was not enforcing UI thread dispatch for window creation/activation/destruction.
 
-## 4. Verification Evidence
-- `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64`: Exit code 0 (0 Errors, 0 Warnings).
-- `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`: Exit code 0 (623 passed, 0 failed, 0 skipped, 100%).
-- `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`: Exit code 0 (0 Errors, 0 Warnings).
-- Unit tests added:
-  - `SwitchCast.Tests/Services/SessionDiagnosticsServiceTests.cs` (10 tests covering session marker lifecycle, breadcrumb ring buffer, redaction, corrupt files, retention, and reconstruction).
-  - `SwitchCast.Tests/ViewModels/SettingsViewModelTests.cs` (pipeline status pure formatting, separate drop counters, fallback reason visibility).
-  - `SwitchCast.Tests/Services/PerformanceMetricsServiceTests.cs` (drop counter separation and output counter reset).
+### B. Missing Stop Presentation Button in SwitchDeck
+- **Symptom**: SwitchDeck provided Pause and Blackout buttons but lacked a dedicated "Stop Presentation" button to immediately halt presentations without requiring switching back to the Control Dashboard.
 
-## 5. Scope Boundaries Maintained
-- `<Version>` in `SwitchCast.csproj` remains `1.5.1` (untouched).
-- Preview renderer behavior, GPU toggle default (ON), annotation overlay, background music, SwitchDeck, and general window positioning rules were preserved without alteration.
+---
+
+## 2. Key Changes Implemented
+
+1. **Win32 Static WNDPROC Routing (`Views/PresenterDockTriggerWindow.cs`)**:
+   - Replaced instance `WNDPROC` with a static readonly `s_staticWndProc` and `s_instances` concurrent dictionary (`ConcurrentDictionary<IntPtr, PresenterDockTriggerWindow>`).
+   - `StaticWndProc` routes incoming messages to the active instance if present, and falls back safely to `DefWindowProc`.
+   - Cleanly unregisters from `s_instances` on `WM_DESTROY` and `Dispose()`.
+   - Added unit test `PresenterDockTriggerWindow_RecreationLifecycle_DoesNotThrow` in `GpuPresentationPipelineTests.cs` (and linked in `SwitchCast.Tests.csproj`).
+
+2. **Thread-Safe Panel Teardown & Window Dispatch (`Services/Capture/Direct3D11GpuPresentationRenderer.cs`, `Services/PresentationWindowService.cs`)**:
+   - Marshaled `NativeDirect3D11.SetSwapChainOnPanel(panel, IntPtr.Zero)` safely to the UI thread via `_dispatcherQueue` if invoked from background threads during teardown.
+   - Enforced UI thread dispatching via `DispatcherQueue` in `PresentationWindowService.ShowPresentationWindow()` and `ClosePresentationWindow()`.
+
+3. **SwitchDeck Stop Presentation Button (`Views/PresenterDockWindow.xaml`)**:
+   - Added `StopButton` with standard square stop glyph (`&#xE71A;`) in the expanded Presentation controls group.
+   - Bound to `x:Bind ViewModel.StopPresentationCommand` with `IsEnabled="{x:Bind ViewModel.IsPresenting, Mode=OneWay}"`.
+
+---
+
+## 3. Verification Evidence
+
+- **Gate 1 (Debug Build x64)**: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64`
+  - Result: **0 Warning(s), 0 Error(s)**. Build Succeeded.
+- **Gate 2 (Unit Tests Release)**: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
+  - Result: **Passed: 628, Failed: 0, Skipped: 0 (100% pass rate)**.
+- **Gate 3 (Release Build x64)**: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`
+  - Result: **0 Warning(s), 0 Error(s)**. Build Succeeded.
+- **Gate 4 (Manual GUI)**: Ready for manual validation in interactive session.
+  - [ ] Launch (GPU OFF) -> Start Presenting -> Stop -> Toggle GPU ON -> Start Presenting (verify clean startup & rendering).
+  - [ ] Launch with GPU ON -> Start Presenting (verify direct swapchain rendering).
+  - [ ] SwitchDeck Stop: Click Stop button on SwitchDeck (verify presentation stops cleanly, output window closes, MainWindow remains open).
+
+---
+
+## 4. Scope Compliance
+- `<Version>` in `SwitchCast.csproj` preserved at `1.5.1`.
+- No unrelated refactoring or package upgrades performed.
