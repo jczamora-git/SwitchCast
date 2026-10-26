@@ -8,7 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
 ---
-## [Unreleased — MainWindow Low-Res Usability & Scaled Display Sizing] - 2026-10-26
+## [Unreleased — Performance Telemetry Clarity & Native Crash Incident Reconstruction] - 2026-10-26 (working version 1.5.7-unreleased)
+
+### Added (feat / diagnostics / telemetry)
+- **Session Marker & Crash Reconstruction (`Services/Diagnostics/SessionDiagnosticsService.cs`, `Models/Diagnostics/SessionDiagnosticsModels.cs`)**:
+  - Implemented persistent session marker (`current.json`) with `cleanExit = false` and 100-entry state transition ring buffer flushed on state changes.
+  - Reconstructs unexpected crash incidents on subsequent launch using offline Windows Event Log (`wevtutil`) and `%LOCALAPPDATA%\CrashDumps` lookups.
+  - Connected crash breadcrumbs to managed exception handlers, window coordinators, and lifecycle shutdown.
+- **Separated Performance Drop Telemetry (`Services/Performance/`, `ViewModels/SettingsViewModel.cs`, `Views/SettingsPage.xaml`)**:
+  - Separated Preview and Output dropped/superseded frame counters with accurate codebase tooltips; resets output drops on presentation start.
+  - Added pure `FormatPresentationPipelineStatus` function distinguishing Idle (neutral), Active (accent), and GPU Fallback states.
+  - Honest idle Direct3D hardware diagnostics displaying "Not initialized yet" prior to device initialization.
+
+---
+## [Unreleased — GPU Presentation Pipeline Transition & RO_E_CLOSED Crash Fix] - 2026-10-26 (working version 1.5.6-unreleased)
+
+### Fixed (fix / capture / gpu-presentation / xaml)
+- **Synchronized GPU Pipeline Transitions (`Services/Capture/PresentationOutputRendererCoordinator.cs`, `Services/Capture/CaptureSessionManager.cs`)**:
+  - Subscribed renderer coordinator to `EnableGpuPresentationChanged`, deferring live reconfiguration while presentation is active.
+  - Locked `CaptureSessionManager._isGpuPresentationSession` at `StartCapture` to match active renderer capabilities, preventing mid-flight frame-type desynchronization.
+- **Eliminated Fail-Fast `RO_E_CLOSED` Crash (`Services/Capture/Direct3D11PresentationRenderer.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Added `RefreshRendererMode()` invoked on presentation start to reconfigure renderer backend before capture begins.
+  - Wrapped `SoftwareBitmap.CreateCopyFromSurfaceAsync` with defensive catch/logging to guard against asynchronous surface disposal.
+- **Settings UI & Fallback Diagnostics (`ViewModels/SettingsViewModel.cs`, `Views/SettingsPage.xaml`)**:
+  - Disabled GPU toggle during active presentations (`CanToggleGpuPresentation`) and corrected status note when toggle is OFF.
+  - Exposed `LastFailureReason` across renderers for visible fallback diagnostics.
+
 
 ### Fixed (fix / ui / mainwindow / responsive / high-dpi)
 - **Responsive Navigation Shell (`MainWindow.xaml`, `MainWindow.xaml.cs`)**:

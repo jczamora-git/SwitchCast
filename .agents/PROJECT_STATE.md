@@ -1,19 +1,19 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `43b3b1f`
+- **Verified-after-commit**: `ff2cb96`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat 464f1dd..HEAD -- . ':!.agents' ':!docs'` returns empty.
-If code changes exist beyond `464f1dd`, inspect only the commit titles via `git log 464f1dd..HEAD --oneline`.
+This digest is fresh if `git diff --stat ff2cb96..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
+If code changes exist beyond `ff2cb96`, inspect only the commit titles via `git log ff2cb96..HEAD --oneline`.
 
 ## 2. Version & Test Status
-- **Version**: `SwitchCast.csproj` states `1.5.1`; previous `PROJECT_STATE.md` claimed `v1.5.5` (**UNRESOLVED — owner decides**).
-- **Test Status**: **593 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.7-unreleased`.
+- **Test Status**: **623 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
-- **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic.
+- **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic unless explicitly assigned.
 - **Annotation Overlay**: Do NOT touch the desktop annotation overlay surface unless explicitly assigned.
 - **Background Music**: `IBackgroundMusicService` playback, queue, shuffle, volume, and repeat must NOT be interrupted or recreated.
 - **Clean Architecture**: Never place native Win32/Direct3D capture logic in XAML Views or ViewModels.
@@ -36,20 +36,21 @@ Run commands sequentially; wait for actual exit results before proceeding:
 
 ## 6. Code Map (Verified Paths)
 - `SwitchCast.csproj` — Single unpackaged WinUI 3 desktop application (`win-x64`, .NET 8.0).
-- `Models/` — Data contracts, hotkeys, settings, music playlists (`Models/Music/`, `Models/Annotations/`, `Models/Presenter/`).
-- `Services/` — Platform, capture, coordinator, positioning (`Services/Presenter/`, `Services/Annotations/`).
-- `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `DashboardViewModel.cs`).
-- `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `MusicLibraryPage.xaml`).
-- `SwitchCast.Tests/` — 593 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `Models/` — Data contracts, hotkeys, settings, diagnostics (`Models/Diagnostics/SessionDiagnosticsModels.cs`).
+- `Services/` — Platform, capture, diagnostics (`Services/Diagnostics/SessionDiagnosticsService.cs`, `Services/Performance/`).
+- `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `SettingsViewModel.cs`).
+- `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`).
+- `SwitchCast.Tests/` — 623 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).
 - [x] Dedicated Presentation Output Window (borderless, multi-display targeting, fullscreen support).
+- [x] GPU-Resident Presentation Pipeline (synchronized mode switching, fallback diagnostics, lock-step session framing).
 - [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, 1080 DIP width).
 - [x] Desktop Annotation Overlay (dual-mode Pointer/Draw, capture-excluded `WDA_EXCLUDEFROMCAPTURE`).
 - [x] Music Player Floating Window (fixed 360x420 DIP viewport, playlist view, background persistence).
 - [x] Music Library & Playlists Page (in-dashboard playlist management, audio playback controls).
-- [x] Settings & Diagnostics (incident logs, hardware capabilities, live performance monitor).
+- [x] Settings & Diagnostics (incident logs, hardware capabilities, live performance monitor, session crash reconstruction).
 - [ ] Phase 7: Advanced Presenter Features (planned).
 - [ ] Phase 8: Store Packaging & Distribution (planned).
 
@@ -58,7 +59,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 2. **Minimized Window OS Policy**: Windows Graphics Capture does not produce new frames for minimized windows until restored.
 
 ## 9. Next Recommended Task
-None set by owner — see [HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md).
+Perform manual interactive desktop verification checklist (1)-(7) from telemetry & crash reconstruction task.
 
 ## 10. Harness Pointers
 - **Last Task Handoff**: [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)
