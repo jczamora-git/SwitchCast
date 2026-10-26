@@ -1,16 +1,16 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `e7d613c`
+- **Verified-after-commit**: `daeb611`
 - **Branch**: `feature/modular-presenter-workspace`
 - **Date**: 2026-10-26
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat e7d613c..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
-If code changes exist beyond `e7d613c`, inspect only the commit titles via `git log e7d613c..HEAD --oneline`.
+This digest is fresh if `git diff --stat daeb611..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
+If code changes exist beyond `daeb611`, inspect only the commit titles via `git log daeb611..HEAD --oneline`.
 
 ## 2. Version & Test Status
-- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.9-unreleased`.
-- **Test Status**: **628 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.10-unreleased`.
+- **Test Status**: **632 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
 - **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic unless explicitly assigned.
@@ -40,13 +40,13 @@ Run commands sequentially; wait for actual exit results before proceeding:
 - `Services/` — Platform, capture, diagnostics (`Services/PresentationWindowService.cs`, `Services/Presenter/PresenterWindowCoordinator.cs`, `Services/Capture/Direct3D11GpuPresentationRenderer.cs`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `SettingsViewModel.cs`).
 - `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`, `PresenterDockTriggerWindow.cs`).
-- `SwitchCast.Tests/` — 628 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `SwitchCast.Tests/` — 632 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).
 - [x] Dedicated Presentation Output Window (borderless, multi-display targeting, fullscreen support).
 - [x] GPU-Resident Presentation Pipeline (synchronized mode switching, fallback diagnostics, lock-step session framing, thread-safe teardown).
-- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, dedicated Stop Presentation button, 1080 DIP width, auto-open on presentation start in both GPU ON & OFF modes).
+- [x] SwitchDeck Presenter Dock (collapsible Presentation/Tools/Navigation groups, dedicated Stop Presentation button, 1080 DIP width, no-activate show, topmost reassertion).
 - [x] Desktop Annotation Overlay (dual-mode Pointer/Draw, capture-excluded `WDA_EXCLUDEFROMCAPTURE`).
 - [x] Music Player Floating Window (fixed 360x420 DIP viewport, playlist view, background persistence).
 - [x] Music Library & Playlists Page (in-dashboard playlist management, audio playback controls).
@@ -59,11 +59,10 @@ Run commands sequentially; wait for actual exit results before proceeding:
 2. **Minimized Window OS Policy**: Windows Graphics Capture does not produce new frames for minimized windows until restored.
 
 ## 9. Next Recommended Task
-Perform manual interactive desktop verification:
-1. GPU OFF Auto-Open: Launch (GPU OFF) -> Start Presentation -> verify SwitchDeck auto-opens.
-2. GPU ON Auto-Open: Launch with GPU ON -> Start Presentation -> verify SwitchDeck auto-opens.
-3. Mid-Runtime Toggle: Launch (OFF) -> Toggle ON in Settings -> Start Presentation -> verify SwitchDeck auto-opens & GPU renders cleanly.
-4. Regression Check: SwitchDeck Stop button stops presentation cleanly, no crashes.
+Execute the manual interactive GUI validation checklist:
+1. GPU ON/OFF x Active/Live/Active+Live (6 matrix combinations).
+2. Rapid Start/Stop cycling x10 with GPU ON (verify serialized teardown and stability).
+3. Manual SwitchDeck open while Idle (verify deck remains open and does not auto-close).
 
 ## 10. Harness Pointers
 - **Last Task Handoff**: [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)

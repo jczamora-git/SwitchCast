@@ -1,67 +1,80 @@
 # SWITCHCAST — AGENT TASK HANDOFF
 
-- **Task**: Fix SwitchDeck Auto-Open Regression (GPU ON)
+- **Task**: Surgical Fixes for SwitchDeck Regression & Native Crash
 - **Date**: 2026-10-26
 - **Branch**: `feature/modular-presenter-workspace`
-- **Working Version**: `1.5.9-unreleased` (`SwitchCast.csproj` remains `1.5.1`)
+- **Working Version**: `1.5.10-unreleased` (`SwitchCast.csproj` remains `1.5.1`)
 - **Status**: Implemented & Automated Verification Passed (Gates 1, 2, 3)
 
 ---
 
 ## 1. Problem Statements & Root Cause Analysis
 
-### SwitchDeck Auto-Open Regression When GPU Presentation Active
-- **Symptom**:
-  - GPU OFF: Start Presentation -> SwitchDeck auto-opens normally.
-  - GPU ON: Start Presentation -> SwitchDeck **DOES NOT** auto-open. Output window renders fine, but the user has to manually open the deck.
-- **Root Cause Discovery & Timing Race**:
-  - In prior commit `77f002c`, `PresentationWindowService.ShowPresentationWindow()` was dispatched to the UI thread using `_dispatcherQueue.TryEnqueue(() => action())` in an asynchronous (fire-and-forget) manner.
-  - In `PresentationCoordinator.StartPresentationAsync()`, execution happens on a worker thread after `await _transitionSemaphore.WaitAsync().ConfigureAwait(false)`.
-  - When calling `ShowPresentationWindow()` on a worker thread, `ShowPresentationWindow()` returned immediately while the UI thread was still executing the window constructor.
-  - When GPU presentation is active, `new PresentationWindow()` on the UI thread takes considerably longer (100–250ms) due to DirectX 11 / DXGI device creation, DirectComposition swapchain panel attachment, and `SetSwapChainOnPanel`.
-  - While the UI thread was busy constructing the `PresentationWindow`, the worker thread raced ahead and called:
-    1. `_outputRenderer.RefreshRendererMode()`: `_registeredPanel` was still null, racing renderer mode detection.
-    2. `_externalDisplayService.ApplyDisplayAutomationAsync()`: `_window` was still null or half-initialized.
-    3. `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)`: enqueued dock window creation and display.
-  - Subsequently, when the UI thread finally finished `new PresentationWindow()`, the end of `ShowPresentationWindow()` invoked `_windowActivationService.ActivateWindow(_window.WindowHandle)`.
-  - On single-monitor systems or default setups, this activation brought `PresentationWindow` to the top (`SetForegroundWindow`, `SetWindowPos(HWND_TOP)`), preempting and obscuring the newly opened SwitchDeck window, or causing display automation to miss targeted monitor positioning.
-  - When GPU was OFF (SoftwareBitmap mode), `PresentationWindow` instantiation was almost instantaneous, so the timing race rarely surfaced.
+### Issue A — UI/Logic Regression (SwitchDeck Early Return, Duplicate Show, Active Mode Race, Idle Self-Close)
+1. **Early Return in `StartPresentationAsync`**:
+   - **Root Cause**: In `DashboardViewModel.OnSelectedPresentationSourceChanged`, when presentation starts, `HasActivePresentation` evaluated to true while `_presentationCoordinator.CurrentPresentationSource` was still `null`. WinUI ComboBox binding triggered `OnSelectedPresentationSourceChanged`, which invoked `SwitchPresentationSourceAsync`, incrementing `_presentationSequenceNumber`. When `StartPresentationAsync` awaited source startup, it evaluated `Volatile.Read(ref _presentationSequenceNumber) != sequence` and exited early before reaching `_presentationStateService.SetStatus(PresentationStatus.Active)`, `_sessionDiagnostics?.UpdateState("Presenting")`, or `ShowWindow(SwitchDeck)`.
+   - **Fix**: Guarded `OnSelectedPresentationSourceChanged` with `Status != PresentationStatus.Starting`. Additionally, in `PresentationCoordinator.StartPresentationAsync`, if the sequence increment targets the identical source ID, allow the start to complete normally.
+2. **Duplicate Show**:
+   - **Root Cause**: Both `DashboardViewModel.StartPresentationAsync` and `PresentationCoordinator.StartPresentationAsync` called `_presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck)`, firing `[PresenterWindow] SwitchDeck state: Visible` twice at identical timestamps.
+   - **Fix**: Removed the redundant call from `DashboardViewModel.StartPresentationAsync`.
+3. **Active/Live Mode Race**:
+   - **Root Cause**: In Active and Active+Live modes, `Win32WindowActivationService.ActivateSource` calls `SetForegroundWindow` on the external app HWND. WinUI's `_window.Activate()` fought for focus with the target app, and once the target app settled, it obscured SwitchDeck.
+   - **Fix**: SwitchDeck is shown with `SW_SHOWNOACTIVATE`. A 150ms settling delay allows target app activation to settle, after which `ReassertTopmost()` re-asserts `HWND_TOPMOST` without stealing focus.
+4. **Idle Self-Close**:
+   - **Root Cause**: `PresentationWindow.Cleanup()` contained a rogue block reaching directly into `IPresenterWindowCoordinator.CloseAll()`. Whenever the presentation output window was cleaned up or closed during an idle/unstarted state, it destroyed SwitchDeck.
+   - **Fix**: Removed `coordinator.CloseAll()` from `PresentationWindow.Cleanup()`. Presenter window lifecycle is authoritatively managed solely by `PresentationCoordinator.StopPresentationAsync()`.
+
+### Issue B — Native Crash with GPU Presentation ON & Deadlock
+1. **`RunOnUIThread` Deadlock**:
+   - **Root Cause**: Blocking `ManualResetEventSlim.Wait(5s)` in `PresentationWindowService.RunOnUIThread` on background threads holding `_transitionSemaphore` deadlocked if the UI thread was awaiting coordinator state.
+   - **Fix**: Replaced blocking wait with non-blocking UI thread dispatch via `_dispatcherQueue.TryEnqueue()` and asynchronous methods.
+2. **GPU Swapchain Teardown & Serialization Race**:
+   - **Root Cause**: Worker thread freed DXGI swapchain COM pointers while `SetSwapChainOnPanel(panel, IntPtr.Zero)` was still asynchronously in flight on the UI thread, causing compositor access violations (`0xc0000005`). Additionally, `ID3D11DeviceContext` was not drained with `ClearState` and `Flush`.
+   - **Fix**: Added native `ClearState` (slot 110) and `Flush` (slot 111) to `NativeDirect3D11`. Synchronously wait for `SwapChainPanel` detachment on the UI thread before releasing native COM pointers. Serialized `StartPresentationAsync` against active stop tasks with a 500ms rapid start/stop guard.
 
 ---
 
 ## 2. Key Changes Implemented
 
-1. **Synchronized UI-Thread Window Operations (`Services/PresentationWindowService.cs`)**:
-   - Updated `RunOnUIThread`: When called from a background thread (`!_dispatcherQueue.HasThreadAccess`), uses `ManualResetEventSlim` to wait synchronously (up to 5 seconds) for the UI thread dispatch to finish.
-   - Any exception during UI thread execution is captured and re-thrown on the calling thread via `ExceptionDispatchInfo.Capture(dispatchException).Throw()`.
-   - Wrapped `SetDisplayMode`, `ToggleDisplayMode`, `MoveToMonitor`, and `RestoreToPrimaryMonitor` in `RunOnUIThread` so all window operations are thread-safe and strictly sequenced.
-   - Guarantees `PresentationWindow` is fully created, swapchain attached, activated, and positioned before `PresentationCoordinator.StartPresentationAsync()` proceeds to open SwitchDeck.
-
-2. **DispatcherQueue Initialization Safety (`Services/Presenter/PresenterWindowCoordinator.cs`)**:
-   - Initialized `_dispatcherQueue` fallback field with `DispatcherQueue.GetForCurrentThread()` at declaration, ensuring UI thread access is available immediately without relying solely on deferred initialization.
-
-3. **Deterministic Unit Test Synchronization (`SwitchCast.Tests/Services/ErrorReportingServiceTests.cs`)**:
-   - Replaced fixed `Thread.Sleep(300)` in `LogRotation_LimitsIncidentFilesToTen` with a deterministic polling loop (up to 1000ms in 100ms intervals) to eliminate flaky failures under heavy parallel CPU execution.
+1. **`Services/PresentationCoordinator.cs`**:
+   - Handled sequence supersession on identical source targets so `StartPresentationAsync` is not aborted.
+   - Set settling delay to 150ms in `StartPresentationAsync` and `ExecuteSourceSwitchAsync`.
+   - Added 500ms rapid start/stop guard against teardown collisions.
+2. **`ViewModels/DashboardViewModel.cs`**:
+   - Added `Status != PresentationStatus.Starting` check in `OnSelectedPresentationSourceChanged`.
+   - Removed redundant `AutoOpenPresenterDock` call from `StartPresentationAsync`.
+3. **`Views/PresentationWindow.xaml.cs`**:
+   - Removed rogue `coordinator?.CloseAll()` from `Cleanup()`.
+4. **`Services/Capture/Direct3D11GpuPresentationRenderer.cs` & `Services/Capture/Interop/NativeDirect3D11.cs`**:
+   - Added `ClearState` and `Flush` native calls.
+   - Synchronously await `SwapChainPanel` detachment before releasing native DXGI swapchain.
+5. **`Services/IPresentationWindowService.cs` & `Services/PresentationWindowService.cs`**:
+   - Converted blocking `RunOnUIThread` to non-blocking dispatch and async methods.
+6. **`Views/PresenterDockWindow.xaml.cs`, `Services/IPresenterDockService.cs`, `Services/PresenterDockService.cs`, `Services/Presenter/PresenterWindowCoordinator.cs`**:
+   - Added `ShowNoActivate()` and `ReassertTopmost()`.
+   - Defaulted `ShowDock()` to `activate: false`.
+7. **`SwitchCast.Tests/`**:
+   - Added regression tests in `PresentationCoordinatorTests.cs` and `DashboardViewModelTests.cs`. 632 tests passing.
 
 ---
 
 ## 3. Verification Evidence
 
-- **Gate 1 (Debug Build x64)**: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64`
-  - Result: **0 Warning(s), 0 Error(s)**. Build Succeeded.
-- **Gate 2 (Unit Tests Release)**: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`
-  - Result: **Passed: 628, Failed: 0, Skipped: 0 (100% pass rate)**.
-- **Gate 3 (Release Build x64)**: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64`
-  - Result: **0 Warning(s), 0 Error(s)**. Build Succeeded.
-- **Gate 4 (Manual GUI Checklist)**: Ready for interactive verification.
-  - [ ] **GPU OFF Auto-Open**: Launch with GPU OFF. Start Presentation. SwitchDeck MUST auto-open.
-  - [ ] **GPU ON Auto-Open**: Launch with GPU ON. Start Presentation. SwitchDeck MUST auto-open.
-  - [ ] **Mid-Runtime Toggle**: Launch (OFF) -> Toggle ON -> Start Presentation. SwitchDeck MUST auto-open.
-  - [ ] **Regression Check**: GPU rendering still works, no crash, Stop button still works.
+- **Debug x64 Build**: `dotnet build SwitchCast.csproj -c Debug -p:Platform=x64` -> **PASS (0W, 0E)**.
+- **Release Test Suite**: `dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release` -> **PASS (632 passed, 0 failed, 0 skipped)**.
+- **Release x64 Build**: `dotnet build SwitchCast.csproj -c Release -p:Platform=x64` -> **PASS (0W, 0E)**.
+- **Commits Created**:
+  - `7b51075`: `fix(ui): restore presenting state, remove duplicate deck show, fix active mode z-order`
+  - `daeb611`: `fix(gpu): serialize swapchain teardown and prevent runonuithread deadlock`
+  - Current HEAD commit: `daeb611` (Code base verified).
 
 ---
 
-## 4. Scope Compliance
-- `<Version>` in `SwitchCast.csproj` strictly preserved at `1.5.1`.
-- No architectural refactoring or package upgrades performed.
-- No changes to Direct3D 11 swapchain pipeline or static WNDPROC routing logic.
+## 4. Manual Verification Gates Checklist (Interactive Desktop)
+
+- [ ] **Auto-Open (GPU OFF)**: Start presentation with GPU OFF. SwitchDeck auto-opens immediately.
+- [ ] **Auto-Open (GPU ON)**: Start presentation with GPU ON. SwitchDeck auto-opens immediately.
+- [ ] **Active Mode**: Switch to Active and Active+Live modes. SwitchDeck remains topmost and visible above external application. No duplicate "Visible" entries in logs.
+- [ ] **Idle Deck**: Open SwitchDeck manually from Dashboard while presentation is Idle. Verify it stays open and does not self-close.
+- [ ] **Crash Test**: Toggle GPU ON. Start/Stop presentation 10 times rapidly (2-3s intervals). App does not crash.
+- [ ] **No Deadlock**: GPU ON start/stop cycle completes without the app hanging.

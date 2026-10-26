@@ -7,6 +7,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
+## [Unreleased — Surgical Deck Regression & Native Crash Fixes] - 2026-10-26 (working version 1.5.10-unreleased)
+
+### Fixed (fix / deck / ui / gpu / lifecycle)
+- **SwitchDeck Early Return & Duplicate Show (`ViewModels/DashboardViewModel.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Guarded `OnSelectedPresentationSourceChanged` against triggering source switch while presentation status is `Starting`, preventing sequence invalidation that aborted `StartPresentationAsync` before transitioning to `Presenting` and auto-opening SwitchDeck.
+  - Allowed `StartPresentationAsync` to proceed if sequence bump targets the identical source.
+  - Removed duplicate `ShowWindow(SwitchDeck)` from `DashboardViewModel.StartPresentationAsync`.
+- **Active Mode Z-Order Settling & Idle Self-Close (`Services/PresentationCoordinator.cs`, `Views/PresentationWindow.xaml.cs`)**:
+  - Increased activation settling delay to 150ms before re-asserting SwitchDeck `HWND_TOPMOST` in Active and Active+Live modes.
+  - Removed rogue `coordinator.CloseAll()` call from `PresentationWindow.Cleanup()` to ensure output window teardown does not close SwitchDeck when idle.
+- **GPU Swapchain Teardown Serialization & Deadlock Prevention (`Services/Capture/Direct3D11GpuPresentationRenderer.cs`, `Services/PresentationWindowService.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Replaced blocking wait in `PresentationWindowService.RunOnUIThread` with non-blocking async dispatch.
+  - Synchronized `SwapChainPanel` detachment, pipeline drain (`ClearState`/`Flush`), and added a 500ms guard against rapid start/stop.
+
+---
+
+## [Unreleased — SwitchDeck Reliability & GPU Stop/Start Teardown Crash Fix] - 2026-10-26 (working version 1.5.10-unreleased)
+
+### Fixed (fix / deck / gpu / presenter / capture)
+- **SwitchDeck Ordering & Activation Settling (`Services/PresentationCoordinator.cs`, `Views/PresenterDockWindow.xaml.cs`, `Services/PresenterDockService.cs`)**:
+  - Show SwitchDeck last without stealing focus (`SW_SHOWNOACTIVATE`), followed by a 50ms settling delay and `HWND_TOPMOST` reassertion in Active/Active+Live modes; deck remains open and usable if target activation fails.
+  - Removed duplicate SwitchDeck show invocation in `DashboardViewModel.StartPresentationAsync`, eliminating double `DockOpened` events.
+  - Replaced blocking `ManualResetEventSlim.Wait(5s)` in `PresentationWindowService.RunOnUIThread` with non-blocking asynchronous dispatch, eliminating deadlock risk against `_transitionSemaphore`.
+- **GPU Renderer Teardown & Rapid Stop/Start Serialization (`Services/Capture/Direct3D11GpuPresentationRenderer.cs`, `Services/PresentationCoordinator.cs`)**:
+  - Added Direct3D 11 `ClearState` and `Flush` prior to swapchain release. Synchronously wait up to 2s for UI thread to clear `SwapChainPanel` before freeing COM pointers.
+  - Serialized presentation startup against active teardown (`_activeStopTask`) with a 200ms rapid stop/start delay guard.
+  - Added diagnostics breadcrumbs for source switch start/complete/failed, renderer teardown start/complete, and swapchain lifecycle.
+
+---
+
 ## [Unreleased — SwitchDeck Auto-Open Fix (GPU ON)] - 2026-10-26 (working version 1.5.9-unreleased)
 
 ### Fixed (fix / deck / presentation / threading)
