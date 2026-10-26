@@ -150,7 +150,10 @@ public class ErrorReportingServiceTests : IDisposable
         }
 
         // Allow background writes to finish
-        Thread.Sleep(300);
+        for (int retry = 0; retry < 10 && Directory.GetFiles(_testLogsDirectory, "incident-*.json").Length > 10; retry++)
+        {
+            Thread.Sleep(100);
+        }
 
         var incidentFiles = Directory.GetFiles(_testLogsDirectory, "incident-*.json");
         Assert.True(incidentFiles.Length <= 10, $"Expected at most 10 incident files, found {incidentFiles.Length}");

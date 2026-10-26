@@ -90,7 +90,37 @@ public sealed class PresentationWindowService : IPresentationWindowService
     {
         if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
         {
-            _dispatcherQueue.TryEnqueue(() => action());
+            using var doneEvent = new ManualResetEventSlim(false);
+            Exception? dispatchException = null;
+
+            bool enqueued = _dispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    dispatchException = ex;
+                }
+                finally
+                {
+                    doneEvent.Set();
+                }
+            });
+
+            if (enqueued)
+            {
+                doneEvent.Wait(TimeSpan.FromSeconds(5));
+                if (dispatchException is not null)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(dispatchException).Throw();
+                }
+            }
+            else
+            {
+                action();
+            }
         }
         else
         {
@@ -100,55 +130,67 @@ public sealed class PresentationWindowService : IPresentationWindowService
 
     public void SetDisplayMode(PresentationDisplayMode mode)
     {
-        _displayMode = mode;
-        if (_window is not null)
+        RunOnUIThread(() =>
         {
-            _window.SetDisplayMode(mode);
-        }
-        else
-        {
-            DisplayModeChanged?.Invoke(this, mode);
-        }
+            _displayMode = mode;
+            if (_window is not null)
+            {
+                _window.SetDisplayMode(mode);
+            }
+            else
+            {
+                DisplayModeChanged?.Invoke(this, mode);
+            }
+        });
     }
 
     public void ToggleDisplayMode()
     {
-        if (_window is not null)
+        RunOnUIThread(() =>
         {
-            _window.ToggleDisplayMode();
-        }
-        else
-        {
-            SetDisplayMode(DisplayMode == PresentationDisplayMode.Fullscreen
-                ? PresentationDisplayMode.Windowed
-                : PresentationDisplayMode.Fullscreen);
-        }
+            if (_window is not null)
+            {
+                _window.ToggleDisplayMode();
+            }
+            else
+            {
+                SetDisplayMode(DisplayMode == PresentationDisplayMode.Fullscreen
+                    ? PresentationDisplayMode.Windowed
+                    : PresentationDisplayMode.Fullscreen);
+            }
+        });
     }
 
     public void MoveToMonitor(MonitorSource monitor, bool andFullscreen = false)
     {
-        if (_window is not null)
+        RunOnUIThread(() =>
         {
-            _window.MoveToMonitor(monitor, andFullscreen);
-            _displayMode = _window.DisplayMode;
-        }
-        else if (andFullscreen)
-        {
-            _displayMode = PresentationDisplayMode.Fullscreen;
-        }
+            if (_window is not null)
+            {
+                _window.MoveToMonitor(monitor, andFullscreen);
+                _displayMode = _window.DisplayMode;
+            }
+            else if (andFullscreen)
+            {
+                _displayMode = PresentationDisplayMode.Fullscreen;
+            }
+        });
     }
 
     public void RestoreToPrimaryMonitor(bool windowed = true)
     {
-        if (_window is not null)
+        RunOnUIThread(() =>
         {
-            _window.RestoreToPrimaryMonitor(windowed);
-            _displayMode = _window.DisplayMode;
-        }
-        else if (windowed)
-        {
-            _displayMode = PresentationDisplayMode.Windowed;
-        }
+            if (_window is not null)
+            {
+                _window.RestoreToPrimaryMonitor(windowed);
+                _displayMode = _window.DisplayMode;
+            }
+            else if (windowed)
+            {
+                _displayMode = PresentationDisplayMode.Windowed;
+            }
+        });
     }
 
     private void OnWindowDisplayModeChanged(object? sender, PresentationDisplayMode mode)

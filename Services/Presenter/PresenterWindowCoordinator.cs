@@ -15,7 +15,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
     private readonly IAnnotationService? _annotationService;
     private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private readonly HashSet<PresenterWindowKind> _minimizedByGroup = new();
-    private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 
     public event EventHandler<PresenterWindowKind>? WindowStateChanged;
 
