@@ -101,5 +101,6 @@
     <Compile Include="..\ViewModels\SelectableSourceItem.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SettingsViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\MusicLibraryViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
+    <Compile Include="..\Views\PresenterDockTriggerWindow.cs" Link="Linked\Views\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

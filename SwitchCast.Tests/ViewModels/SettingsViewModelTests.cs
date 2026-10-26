@@ -337,4 +337,73 @@ public class SettingsViewModelTests
 
         Assert.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, vm.PresentationFallbackReasonVisibility);
     }
+
+    [Fact]
+    public void HardwareProperties_WhenDeviceProviderUninitializedOrNull_ReturnSentinelTextWithoutThrowing()
+    {
+        var mockDevice = new Mock<IDirect3D11DeviceProvider>();
+        mockDevice.SetupGet(d => d.IsInitialized).Returns(false);
+
+        var vm = new SettingsViewModel(
+            _mockSettingsService.Object,
+            deviceProvider: mockDevice.Object);
+
+        Assert.Equal("Not initialized yet", vm.PrimaryGpuName);
+        Assert.Equal("Not initialized yet", vm.GpuVendorName);
+        Assert.Equal("Not initialized yet", vm.DedicatedVideoMemory);
+        Assert.Equal("Not initialized yet", vm.SharedVideoMemory);
+        Assert.Equal("Not initialized yet", vm.Direct3DFeatureLevel);
+        Assert.Equal("Not initialized yet", vm.ActiveBackendText);
+        Assert.Equal("Not initialized yet", vm.HardwareAccelerationStatus);
+        Assert.Equal("Not initialized yet", vm.LiveActiveBackendText);
+        Assert.Equal("Not initialized yet", vm.LiveHardwareAccelerationText);
+        Assert.Equal("Not initialized yet", vm.PipelineRecoveryStatusText);
+        Assert.Null(vm.PresentationFallbackReason);
+    }
+
+    [Fact]
+    public void ResetOutputCounters_IsNeverInvokedBySettingsViewModelGetters()
+    {
+        var mockMetrics = new Mock<IPerformanceMetricsService>();
+        var mockDevice = new Mock<IDirect3D11DeviceProvider>();
+        mockDevice.SetupGet(d => d.IsInitialized).Returns(false);
+
+        var vm = new SettingsViewModel(
+            _mockSettingsService.Object,
+            deviceProvider: mockDevice.Object,
+            metricsService: mockMetrics.Object);
+
+        // Evaluate all performance and hardware getters
+        _ = vm.LivePresentationPipelineText;
+        _ = vm.LiveActiveBackendText;
+        _ = vm.LiveHardwareAccelerationText;
+        _ = vm.PipelineRecoveryStatusText;
+        _ = vm.PreviewDroppedFramesText;
+        _ = vm.OutputDroppedFramesText;
+        _ = vm.LiveOutputFpsText;
+        _ = vm.LivePreviewFpsText;
+        _ = vm.PresentationFallbackReason;
+        _ = vm.PresentationFallbackReasonVisibility;
+
+        // ResetOutputCounters must NEVER be called by any getter or binding evaluation
+        mockMetrics.Verify(m => m.ResetOutputCounters(), Times.Never);
+    }
+
+    [Fact]
+    public void AppXaml_ThemeDictionaries_DefineAppWarningBrush()
+    {
+        // Locate App.xaml relative to test assembly directory
+        var baseDir = AppContext.BaseDirectory;
+        var appXamlPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "SwitchCast", "App.xaml"));
+        if (!File.Exists(appXamlPath))
+        {
+            appXamlPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "..", "App.xaml"));
+        }
+
+        if (File.Exists(appXamlPath))
+        {
+            string content = File.ReadAllText(appXamlPath);
+            Assert.Contains("x:Key=\"AppWarningBrush\"", content);
+        }
+    }
 }

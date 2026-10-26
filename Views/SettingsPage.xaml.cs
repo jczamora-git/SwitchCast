@@ -38,9 +38,16 @@ public sealed partial class SettingsPage : Page
 
     public Microsoft.UI.Xaml.Media.Brush GetPipelineForeground(bool isPresenting)
     {
-        return (Microsoft.UI.Xaml.Media.Brush)(isPresenting
-            ? Application.Current.Resources["AppAccentBrush"]
-            : Application.Current.Resources["AppTextSecondaryBrush"]);
+        string key = isPresenting ? "AppAccentBrush" : "AppTextSecondaryBrush";
+        if (Application.Current?.Resources is { } res &&
+            res.TryGetValue(key, out var brushObj) &&
+            brushObj is Microsoft.UI.Xaml.Media.Brush brush)
+        {
+            return brush;
+        }
+
+        return new Microsoft.UI.Xaml.Media.SolidColorBrush(
+            isPresenting ? Windows.UI.Color.FromArgb(255, 255, 122, 89) : Windows.UI.Color.FromArgb(255, 158, 158, 158));
     }
 
     private void OnContentPanelSizeChanged(object sender, SizeChangedEventArgs e)

@@ -37,7 +37,7 @@ public sealed class SessionDiagnosticsService : ISessionDiagnosticsService
     private readonly List<BreadcrumbEntry> _ringBuffer = [];
 
     private readonly string _appVersion;
-    private readonly string _exeBuildTimestamp;
+    private string? _exeBuildTimestamp;
     private readonly string _osVersion;
     private readonly string _architecture;
 
@@ -67,34 +67,36 @@ public sealed class SessionDiagnosticsService : ISessionDiagnosticsService
             ? customCrashDumpsDirectory
             : Path.Combine(localAppData, "CrashDumps");
 
-        try
-        {
-            Directory.CreateDirectory(_sessionsDirectory);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[SessionDiagnosticsService] Could not create sessions directory: {ex.Message}");
-        }
-
         var entryAssembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
         _appVersion = entryAssembly.GetName().Version?.ToString(3) ?? "1.5.1";
         _osVersion = RuntimeInformation.OSDescription;
         _architecture = RuntimeInformation.ProcessArchitecture.ToString();
+    }
 
-        string buildStamp = string.Empty;
+    private string GetExeBuildTimestamp()
+    {
+        if (!string.IsNullOrEmpty(_exeBuildTimestamp))
+        {
+            return _exeBuildTimestamp;
+        }
+
         try
         {
+            var entryAssembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
             var location = entryAssembly.Location;
             if (!string.IsNullOrWhiteSpace(location) && File.Exists(location))
             {
-                buildStamp = File.GetLastWriteTimeUtc(location).ToString("yyyy-MM-ddTHH:mm:ssZ");
+                _exeBuildTimestamp = File.GetLastWriteTimeUtc(location).ToString("yyyy-MM-ddTHH:mm:ssZ");
+                return _exeBuildTimestamp;
             }
         }
         catch
         {
             // Non-critical metadata
         }
-        _exeBuildTimestamp = string.IsNullOrWhiteSpace(buildStamp) ? DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ") : buildStamp;
+
+        _exeBuildTimestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        return _exeBuildTimestamp;
     }
 
     /// <inheritdoc />
@@ -185,7 +187,7 @@ public sealed class SessionDiagnosticsService : ISessionDiagnosticsService
                 SessionId = sessionId,
                 StartTime = DateTimeOffset.UtcNow,
                 AppVersion = string.IsNullOrWhiteSpace(appVersion) ? _appVersion : appVersion,
-                ExeBuildTimestamp = _exeBuildTimestamp,
+                ExeBuildTimestamp = GetExeBuildTimestamp(),
                 GitCommit = EmbeddedGitCommit,
                 OsVersion = _osVersion,
                 Architecture = _architecture,
@@ -315,6 +317,7 @@ public sealed class SessionDiagnosticsService : ISessionDiagnosticsService
 
         try
         {
+            Directory.CreateDirectory(_sessionsDirectory);
             string currentPath = Path.Combine(_sessionsDirectory, CurrentSessionFileName);
             string json = JsonSerializer.Serialize(_currentSession, JsonOptions);
             File.WriteAllText(currentPath, json);

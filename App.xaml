@@ -25,6 +25,7 @@
                     <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#FF8E72" />
                     <SolidColorBrush x:Key="AppBadgeBackgroundBrush" Color="#1E1E1E" />
                     <SolidColorBrush x:Key="AppPreviewCanvasBrush" Color="#080808" />
+                    <SolidColorBrush x:Key="AppWarningBrush" Color="#FFB900" />
                 </ResourceDictionary>
 
                 <!-- Light Theme -->
@@ -43,6 +44,7 @@
                     <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#C94E2C" />
                     <SolidColorBrush x:Key="AppBadgeBackgroundBrush" Color="#F0F2F5" />
                     <SolidColorBrush x:Key="AppPreviewCanvasBrush" Color="#EAEAEA" />
+                    <SolidColorBrush x:Key="AppWarningBrush" Color="#B75C00" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 

@@ -265,4 +265,16 @@ public class SessionDiagnosticsServiceTests : IDisposable
         var remaining = Directory.GetFiles(_tempDirectory, "session-*.json");
         Assert.True(remaining.Length <= 11);
     }
+
+    [Fact]
+    public void SessionDiagnosticsService_Constructor_PerformsNoFileIO()
+    {
+        string isolatedDir = Path.Combine(_tempDirectory, "NonExistentSubDir_" + Guid.NewGuid().ToString("N"));
+
+        // Instantiate service pointing to non-existent directory
+        var service = new SessionDiagnosticsService(_mockErrorReporting.Object, customSessionsDirectory: isolatedDir);
+
+        // Assert no directory or session file was created during construction
+        Assert.False(Directory.Exists(isolatedDir));
+    }
 }

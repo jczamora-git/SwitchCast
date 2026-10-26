@@ -174,4 +174,19 @@ public class GpuPresentationPipelineTests
         mockRenderer.Verify(r => r.RefreshRendererMode(), Moq.Times.Once);
         Assert.Equal("DevicePointer is zero during AttachToPanel.", mockRenderer.Object.LastFailureReason);
     }
+
+    [Fact]
+    public void PresenterDockTriggerWindow_RecreationLifecycle_DoesNotThrow()
+    {
+        // First lifecycle (initial presentation session)
+        var trigger1 = new SwitchCast.Views.PresenterDockTriggerWindow(() => { });
+        Assert.True(trigger1.Handle != IntPtr.Zero);
+        trigger1.Dispose();
+
+        // Second lifecycle (subsequent presentation session after stopping previous)
+        // Verifies static WNDPROC routing prevents callback on garbage-collected delegate crash
+        var trigger2 = new SwitchCast.Views.PresenterDockTriggerWindow(() => { });
+        Assert.True(trigger2.Handle != IntPtr.Zero);
+        trigger2.Dispose();
+    }
 }

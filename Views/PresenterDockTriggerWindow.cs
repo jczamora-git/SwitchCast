@@ -31,19 +31,20 @@ public sealed class PresenterDockTriggerWindow : IDisposable
 
     private const uint LWA_ALPHA = 0x00000002;
 
-    private readonly WNDPROC _wndProc;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr, PresenterDockTriggerWindow> s_instances = new();
+    private static readonly WNDPROC s_staticWndProc = StaticWndProc;
+    private static ushort _atom;
+    private const string WindowClassName = "SwitchCast_DockTriggerWindow";
+
     private readonly Action _onHover;
     private IntPtr _hwnd = IntPtr.Zero;
     private bool _disposed;
-    private static ushort _atom;
-    private const string WindowClassName = "SwitchCast_DockTriggerWindow";
 
     public IntPtr Handle => _hwnd;
 
     public PresenterDockTriggerWindow(Action onHover)
     {
         _onHover = onHover ?? throw new ArgumentNullException(nameof(onHover));
-        _wndProc = WndProc;
         RegisterAndCreateWindow();
     }
 
@@ -57,7 +58,7 @@ public sealed class PresenterDockTriggerWindow : IDisposable
             {
                 cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
                 style = 0x0003, // CS_HREDRAW | CS_VREDRAW
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_staticWndProc),
                 hInstance = hInstance,
                 hCursor = LoadCursor(IntPtr.Zero, 32512), // IDC_ARROW
                 lpszClassName = WindowClassName
@@ -79,6 +80,7 @@ public sealed class PresenterDockTriggerWindow : IDisposable
 
         if (_hwnd != IntPtr.Zero)
         {
+            s_instances[_hwnd] = this;
             // Set 85% opacity (220 / 255) for crisp semi-translucent appearance
             SetLayeredWindowAttributes(_hwnd, 0, 220, LWA_ALPHA);
         }
@@ -155,8 +157,19 @@ public sealed class PresenterDockTriggerWindow : IDisposable
                 return IntPtr.Zero;
 
             case WM_DESTROY:
+                s_instances.TryRemove(hWnd, out _);
                 _hwnd = IntPtr.Zero;
                 return IntPtr.Zero;
+        }
+
+        return DefWindowProc(hWnd, uMsg, wParam, lParam);
+    }
+
+    private static IntPtr StaticWndProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam)
+    {
+        if (s_instances.TryGetValue(hWnd, out var instance))
+        {
+            return instance.WndProc(hWnd, uMsg, wParam, lParam);
         }
 
         return DefWindowProc(hWnd, uMsg, wParam, lParam);
@@ -169,6 +182,7 @@ public sealed class PresenterDockTriggerWindow : IDisposable
             _disposed = true;
             if (_hwnd != IntPtr.Zero)
             {
+                s_instances.TryRemove(_hwnd, out _);
                 DestroyWindow(_hwnd);
                 _hwnd = IntPtr.Zero;
             }

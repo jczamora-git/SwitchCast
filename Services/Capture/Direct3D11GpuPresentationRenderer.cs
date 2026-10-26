@@ -207,15 +207,33 @@ public sealed class Direct3D11GpuPresentationRenderer : IPresentationOutputRende
 
         if (_swapChainPanel is not null)
         {
+            var panel = _swapChainPanel;
+            _swapChainPanel = null;
             try
             {
-                NativeDirect3D11.SetSwapChainOnPanel(_swapChainPanel, IntPtr.Zero);
+                if (_dispatcherQueue.HasThreadAccess)
+                {
+                    NativeDirect3D11.SetSwapChainOnPanel(panel, IntPtr.Zero);
+                }
+                else
+                {
+                    _dispatcherQueue.TryEnqueue(() =>
+                    {
+                        try
+                        {
+                            NativeDirect3D11.SetSwapChainOnPanel(panel, IntPtr.Zero);
+                        }
+                        catch
+                        {
+                            // Safely ignored during teardown
+                        }
+                    });
+                }
             }
             catch
             {
                 // Safely ignored during teardown
             }
-            _swapChainPanel = null;
         }
 
         ReleaseSwapChainUnsafe();

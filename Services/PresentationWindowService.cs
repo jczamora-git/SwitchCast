@@ -11,15 +11,18 @@ public sealed class PresentationWindowService : IPresentationWindowService
 {
     private readonly IWindowActivationService? _windowActivationService;
     private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
     private PresentationWindow? _window;
     private PresentationDisplayMode _displayMode = PresentationDisplayMode.Windowed;
 
     public PresentationWindowService(
         IWindowActivationService? windowActivationService = null,
-        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null,
+        Microsoft.UI.Dispatching.DispatcherQueue? dispatcherQueue = null)
     {
         _windowActivationService = windowActivationService;
         _sessionDiagnostics = sessionDiagnostics;
+        _dispatcherQueue = dispatcherQueue ?? Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
     }
 
     public bool IsWindowOpen => _window is not null;
@@ -34,46 +37,64 @@ public sealed class PresentationWindowService : IPresentationWindowService
 
     public void ShowPresentationWindow()
     {
-        if (_window is null)
+        RunOnUIThread(() =>
         {
-            _window = new PresentationWindow();
-            _window.Closed += OnWindowClosed;
-            _window.DisplayModeChanged += OnWindowDisplayModeChanged;
-            _window.Activate();
-            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window opened");
-            WindowOpened?.Invoke(this, EventArgs.Empty);
-        }
-        else
-        {
-            _window.Activate();
-            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window activated");
-            WindowOpened?.Invoke(this, EventArgs.Empty);
-        }
+            if (_window is null)
+            {
+                _window = new PresentationWindow();
+                _window.Closed += OnWindowClosed;
+                _window.DisplayModeChanged += OnWindowDisplayModeChanged;
+                _window.Activate();
+                _sessionDiagnostics?.RecordBreadcrumb("Presentation output window opened");
+                WindowOpened?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                _window.Activate();
+                _sessionDiagnostics?.RecordBreadcrumb("Presentation output window activated");
+                WindowOpened?.Invoke(this, EventArgs.Empty);
+            }
 
-        if (_window.WindowHandle != IntPtr.Zero && _windowActivationService is not null)
-        {
-            _windowActivationService.ActivateWindow(_window.WindowHandle);
-        }
+            if (_window.WindowHandle != IntPtr.Zero && _windowActivationService is not null)
+            {
+                _windowActivationService.ActivateWindow(_window.WindowHandle);
+            }
+        });
     }
 
     public void ClosePresentationWindow()
     {
-        if (_window is not null)
+        RunOnUIThread(() =>
         {
-            var target = _window;
-            _window = null;
-            Diagnostics.SwitchCastDiagnostics.LogInfo(
-                nameof(PresentationWindowService),
-                $"Close requested | HWND=0x{target.WindowHandle:X} | PID={Environment.ProcessId}");
+            if (_window is not null)
+            {
+                var target = _window;
+                _window = null;
+                Diagnostics.SwitchCastDiagnostics.LogInfo(
+                    nameof(PresentationWindowService),
+                    $"Close requested | HWND=0x{target.WindowHandle:X} | PID={Environment.ProcessId}");
 
-            target.Closed -= OnWindowClosed;
-            target.DisplayModeChanged -= OnWindowDisplayModeChanged;
-            target.Cleanup();
-            target.Close();
-            _displayMode = PresentationDisplayMode.Windowed;
-            _sessionDiagnostics?.RecordBreadcrumb("Presentation output window closed");
-            WindowClosed?.Invoke(this, EventArgs.Empty);
-            DisplayModeChanged?.Invoke(this, PresentationDisplayMode.Windowed);
+                target.Closed -= OnWindowClosed;
+                target.DisplayModeChanged -= OnWindowDisplayModeChanged;
+                target.Cleanup();
+                target.Close();
+                _displayMode = PresentationDisplayMode.Windowed;
+                _sessionDiagnostics?.RecordBreadcrumb("Presentation output window closed");
+                WindowClosed?.Invoke(this, EventArgs.Empty);
+                DisplayModeChanged?.Invoke(this, PresentationDisplayMode.Windowed);
+            }
+        });
+    }
+
+    private void RunOnUIThread(Action action)
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(() => action());
+        }
+        else
+        {
+            action();
         }
     }
 
