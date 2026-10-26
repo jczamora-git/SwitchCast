@@ -46,6 +46,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
     private bool _isRenderingCameraFrame;
     private Task? _activeStopTask;
     private readonly object _stopLock = new();
+    private long _lastStopTime;
     private bool _showPresentationCursor = true;
     private readonly Services.Presenter.IPresenterWindowCoordinator? _presenterWindowCoordinator;
     private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
@@ -335,6 +336,36 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             return;
         }
 
+        Task? pendingStop;
+        lock (_stopLock)
+        {
+            pendingStop = _activeStopTask;
+        }
+        if (pendingStop is not null && !pendingStop.IsCompleted)
+        {
+            Debug.WriteLine("[PresentationCoordinator] StartPresentation waiting for active stop task to complete...");
+            try
+            {
+                await pendingStop.ConfigureAwait(false);
+            }
+            catch
+            {
+                // Tolerate stop failure to let start attempt proceed
+            }
+        }
+
+        long lastStop = Volatile.Read(ref _lastStopTime);
+        if (lastStop > 0)
+        {
+            long elapsedSinceStopMs = (Stopwatch.GetTimestamp() - lastStop) * 1000 / Stopwatch.Frequency;
+            if (elapsedSinceStopMs < 500)
+            {
+                int delayMs = (int)(500 - elapsedSinceStopMs);
+                Debug.WriteLine($"[PresentationCoordinator] Rapid start/stop guard active; delaying start by {delayMs}ms");
+                await Task.Delay(delayMs).ConfigureAwait(false);
+            }
+        }
+
         long sequence = Interlocked.Increment(ref _presentationSequenceNumber);
         Volatile.Write(ref _targetRequestedPresentationSource, targetSource);
 
@@ -479,8 +510,11 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
 
             if (Volatile.Read(ref _presentationSequenceNumber) != sequence)
             {
-                Debug.WriteLine($"[PresentationCoordinator] StartPresentation superseded after source start seq={sequence}");
-                return;
+                if (_targetRequestedPresentationSource?.Id != targetSource.Id)
+                {
+                    Debug.WriteLine($"[PresentationCoordinator] StartPresentation superseded after source start seq={sequence}");
+                    return;
+                }
             }
 
             _presentationStateService.SetActiveSource(targetSource);
@@ -490,14 +524,20 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 _presentationStateService.AddSelectedSource(targetSource);
             }
 
+            bool attemptedWindowActivation = false;
             if (SwitchMode == PresenterSwitchMode.ActiveAndLive)
             {
                 if (targetSource is WindowSource)
                 {
+                    attemptedWindowActivation = true;
                     bool activated = _windowActivationService.ActivateSource(targetSource);
                     if (activated)
                     {
                         _presentationStateService.SetForegroundSource(targetSource);
+                    }
+                    else
+                    {
+                        _presentationStateService.SetForegroundSource(null);
                     }
                 }
                 else if (targetSource is ImageMediaSource or VideoMediaSource or CameraSource or PowerPointSource)
@@ -523,11 +563,24 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             {
                 if (_presenterWindowCoordinator is not null)
                 {
-                    _presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck);
+                    _presenterWindowCoordinator.ShowWindow(PresenterWindowKind.SwitchDeck, activate: false);
                 }
                 else
                 {
                     _presenterDockService?.ShowDock();
+                }
+
+                if (attemptedWindowActivation)
+                {
+                    await Task.Delay(150).ConfigureAwait(false);
+                    if (_presenterWindowCoordinator is not null)
+                    {
+                        _presenterWindowCoordinator.ReassertTopmost(PresenterWindowKind.SwitchDeck);
+                    }
+                    else
+                    {
+                        _presenterDockService?.ReassertTopmost();
+                    }
                 }
             }
 
@@ -657,6 +710,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             {
                 _isStoppingOrShuttingDown = false;
             }
+            Volatile.Write(ref _lastStopTime, Stopwatch.GetTimestamp());
             _transitionSemaphore.Release();
         }
     }
@@ -869,11 +923,13 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             }
 
             _performanceMetricsService?.RecordSourceSwitch(switchSw.Elapsed.TotalMilliseconds);
+            _sessionDiagnostics?.RecordBreadcrumb("Presentation", $"Source switch completed [Target: {newSource.Title} ({newSource.Type})]");
 
             Debug.WriteLine($"[PresentationCoordinator] SwitchPresentation completed seq={sequence} target={newSource.Id}");
         }
         catch (Exception ex)
         {
+            _sessionDiagnostics?.RecordBreadcrumb("Presentation", $"Source switch failed [Target: {newSource.Title}]: {ex.Message}");
             LastErrorMessage = ex.Message;
             _presentationStateService.SetStatus(PresentationStatus.Error);
             _outputRenderer.Clear();
@@ -1005,9 +1061,10 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         switch (mode)
         {
             case PresenterSwitchMode.ActiveAndLive:
+                bool activated = false;
                 if (targetSource is WindowSource)
                 {
-                    bool activated = _windowActivationService.ActivateSource(targetSource);
+                    activated = _windowActivationService.ActivateSource(targetSource);
                     if (activated)
                     {
                         _presentationStateService.SetForegroundSource(targetSource);
@@ -1029,6 +1086,12 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 else
                 {
                     await SwitchPresentationSourceAsync(targetSource).ConfigureAwait(false);
+                    if (activated)
+                    {
+                        await Task.Delay(150).ConfigureAwait(false);
+                        _presenterWindowCoordinator?.ReassertTopmost(PresenterWindowKind.SwitchDeck);
+                        _presenterDockService?.ReassertTopmost();
+                    }
                 }
                 break;
 
@@ -1039,6 +1102,9 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                     if (actOnly)
                     {
                         _presentationStateService.SetForegroundSource(targetSource);
+                        await Task.Delay(150).ConfigureAwait(false);
+                        _presenterWindowCoordinator?.ReassertTopmost(PresenterWindowKind.SwitchDeck);
+                        _presenterDockService?.ReassertTopmost();
                     }
                     else
                     {

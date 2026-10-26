@@ -666,17 +666,6 @@ public sealed partial class PresentationWindow : Window
             return;
         }
 
-        // Close all presenter auxiliary windows without confirmation prompts
-        try
-        {
-            var coordinator = App.Current.Services.GetService<Services.Presenter.IPresenterWindowCoordinator>();
-            coordinator?.CloseAll();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[PresentationWindow] Error closing presenter windows: {ex.Message}");
-        }
-
         try
         {
             Bindings.StopTracking();

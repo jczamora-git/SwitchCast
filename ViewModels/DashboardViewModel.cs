@@ -541,18 +541,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         try
         {
             await _presentationCoordinator.StartPresentationAsync(targetSource).ConfigureAwait(false);
-
-            if (_settingsService?.CurrentSettings.AutoOpenPresenterDock == true)
-            {
-                if (_presenterWindowCoordinator is not null)
-                {
-                    _presenterWindowCoordinator.ShowWindow(Models.Presenter.PresenterWindowKind.SwitchDeck);
-                }
-                else
-                {
-                    _dockService?.ShowDock();
-                }
-            }
         }
         catch
         {
@@ -754,7 +742,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (HasActivePresentation && value is not null && value.IsAvailable && value.Id != _presentationCoordinator.CurrentPresentationSource?.Id)
+        if (Status != PresentationStatus.Starting && HasActivePresentation && value is not null && value.IsAvailable && value.Id != _presentationCoordinator.CurrentPresentationSource?.Id)
         {
             _ = SwitchPresentationSourceAsync(value);
         }

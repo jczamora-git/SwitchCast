@@ -40,11 +40,13 @@ public sealed class PresenterDockService : IPresenterDockService
         _dispatcherQueue = dispatcherQueue;
     }
 
-    public void ShowDock()
+    public void ShowDock() => ShowDock(activate: false);
+
+    public void ShowDock(bool activate)
     {
         if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
         {
-            _dispatcherQueue.TryEnqueue(ShowDock);
+            _dispatcherQueue.TryEnqueue(() => ShowDock(activate));
             return;
         }
 
@@ -56,7 +58,14 @@ public sealed class PresenterDockService : IPresenterDockService
             _window.Restored += OnWindowRestored;
             _window.DockAutoHidden += OnWindowAutoHidden;
             _window.DockRevealed += OnWindowRevealed;
-            _window.Activate();
+            if (activate)
+            {
+                _window.Activate();
+            }
+            else
+            {
+                _window.ShowNoActivate();
+            }
             DockOpened?.Invoke(this, EventArgs.Empty);
         }
         else
@@ -64,13 +73,32 @@ public sealed class PresenterDockService : IPresenterDockService
             if (_window.IsMinimized || _window.IsAutoHidden)
             {
                 _window.Restore();
+                DockOpened?.Invoke(this, EventArgs.Empty);
             }
             else
             {
-                _window.Activate();
+                if (activate)
+                {
+                    _window.Activate();
+                }
+                else
+                {
+                    _window.ReassertTopmost();
+                }
+                // Do not fire duplicate DockOpened if already open and visible
             }
-            DockOpened?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void ReassertTopmost()
+    {
+        if (_dispatcherQueue is not null && !_dispatcherQueue.HasThreadAccess)
+        {
+            _dispatcherQueue.TryEnqueue(ReassertTopmost);
+            return;
+        }
+
+        _window?.ReassertTopmost();
     }
 
     public void MinimizeDock()

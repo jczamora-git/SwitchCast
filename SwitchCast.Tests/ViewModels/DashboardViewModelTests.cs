@@ -443,6 +443,25 @@ public class DashboardViewModelTests
 
         _mockStateService.Verify(s => s.AddSelectedSource(previewSource), Times.Once);
         _mockPresentationCoordinator.Verify(p => p.StartPresentationAsync(previewSource), Times.Once);
-        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck), Times.Once);
+    }
+
+    [Fact]
+    public void SelectedPresentationSource_WhenStatusIsStarting_DoesNotCallSwitchPresentationSourceAsync()
+    {
+        var source1 = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        var source2 = new WindowSource { Id = "win-2", Title = "Window 2", IsAvailable = true };
+
+        _mockStateService.SetupGet(s => s.Status).Returns(PresentationStatus.Starting);
+        _mockPresentationCoordinator.SetupGet(p => p.IsLive).Returns(true); // HasActivePresentation is true
+
+        var vm = new DashboardViewModel(
+            _mockStateService.Object,
+            _mockNavigationService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockPresentationCoordinator.Object);
+
+        vm.SelectedPresentationSource = source2;
+
+        _mockPresentationCoordinator.Verify(p => p.SwitchPresentationSourceAsync(It.IsAny<CaptureSource>()), Times.Never);
     }
 }

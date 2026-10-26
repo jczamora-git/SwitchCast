@@ -34,6 +34,16 @@ public interface IPresenterWindowCoordinator
     void ShowWindow(PresenterWindowKind kind);
 
     /// <summary>
+    /// Opens the specified presenter window, optionally without stealing foreground focus.
+    /// </summary>
+    void ShowWindow(PresenterWindowKind kind, bool activate);
+
+    /// <summary>
+    /// Re-asserts the specified presenter window as topmost without activating.
+    /// </summary>
+    void ReassertTopmost(PresenterWindowKind kind);
+
+    /// <summary>
     /// Minimizes the specified presenter window without interrupting the live presentation.
     /// </summary>
     void MinimizeWindow(PresenterWindowKind kind);

@@ -501,7 +501,80 @@ public class PresentationCoordinatorTests
 
         await coordinator.StartPresentationAsync(source);
 
-        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck), Times.Once);
+        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck, false), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_InActiveAndLiveMode_ShowsDeckWithoutActivationAndReassertsTopmost()
+    {
+        var source = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        _mockStateService.SetupGet(s => s.SwitchMode).Returns(PresenterSwitchMode.ActiveAndLive);
+        var mockPresenterCoordinator = new Mock<IPresenterWindowCoordinator>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings { AutoOpenPresenterDock = true });
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object,
+            settingsService: mockSettingsService.Object,
+            presenterWindowCoordinator: mockPresenterCoordinator.Object);
+
+        await coordinator.StartPresentationAsync(source);
+
+        _mockWindowActivationService.Verify(w => w.ActivateSource(source), Times.Once);
+        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck, false), Times.Once);
+        mockPresenterCoordinator.Verify(c => c.ReassertTopmost(PresenterWindowKind.SwitchDeck), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_InActiveAndLiveMode_WhenActivationFails_KeepsDeckUsable()
+    {
+        var source = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        _mockStateService.SetupGet(s => s.SwitchMode).Returns(PresenterSwitchMode.ActiveAndLive);
+        _mockWindowActivationService.Setup(w => w.ActivateSource(It.IsAny<CaptureSource>())).Returns(false);
+        var mockPresenterCoordinator = new Mock<IPresenterWindowCoordinator>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings { AutoOpenPresenterDock = true });
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object,
+            settingsService: mockSettingsService.Object,
+            presenterWindowCoordinator: mockPresenterCoordinator.Object);
+
+        await coordinator.StartPresentationAsync(source);
+
+        // Deck is still shown even if activation failed
+        mockPresenterCoordinator.Verify(c => c.ShowWindow(PresenterWindowKind.SwitchDeck, false), Times.Once);
+        // Status transitions to Active
+        _mockStateService.Verify(s => s.SetStatus(PresentationStatus.Active), Times.Once);
+    }
+
+    [Fact]
+    public async Task StartPresentationAsync_SerializesAgainstActiveStopTask()
+    {
+        var source = new WindowSource { Id = "win-1", Title = "Window 1", IsAvailable = true };
+        _mockStateService.SetupGet(s => s.SwitchMode).Returns(PresenterSwitchMode.LiveOnly);
+
+        using var coordinator = new PresentationCoordinator(
+            _mockStateService.Object,
+            _mockWindowService.Object,
+            _mockCaptureCoordinator.Object,
+            _mockOutputRenderer.Object,
+            _mockWindowActivationService.Object);
+
+        var stopTask = coordinator.StopPresentationAsync();
+        var startTask = coordinator.StartPresentationAsync(source);
+
+        await Task.WhenAll(stopTask, startTask);
+
+        _mockWindowService.Verify(w => w.ShowPresentationWindow(), Times.Once);
     }
 
     [Fact]

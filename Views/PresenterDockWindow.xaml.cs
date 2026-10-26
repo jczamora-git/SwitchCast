@@ -112,6 +112,37 @@ public sealed partial class PresenterDockWindow : Window
         }
     }
 
+    private bool _hasActivatedOnce;
+
+    /// <summary>
+    /// Displays the dock without stealing foreground focus.
+    /// </summary>
+    public void ShowNoActivate()
+    {
+        if (_isClosed) return;
+
+        if (!_hasActivatedOnce)
+        {
+            _hasActivatedOnce = true;
+            Activate();
+        }
+
+        if (WindowHandle != IntPtr.Zero && IsWindow(WindowHandle))
+        {
+            ShowWindow(WindowHandle, SW_SHOWNOACTIVATE);
+            SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+    }
+
+    /// <summary>
+    /// Re-asserts the dock as topmost without activating.
+    /// </summary>
+    public void ReassertTopmost()
+    {
+        if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
+        SetWindowPos(WindowHandle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
     public void EnterAutoHide()
     {
         if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero) return;

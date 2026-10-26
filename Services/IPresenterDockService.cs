@@ -66,6 +66,16 @@ public interface IPresenterDockService
     void ShowDock();
 
     /// <summary>
+    /// Opens the presenter dock window, optionally without stealing foreground focus.
+    /// </summary>
+    void ShowDock(bool activate);
+
+    /// <summary>
+    /// Re-asserts the presenter dock as topmost without activating.
+    /// </summary>
+    void ReassertTopmost();
+
+    /// <summary>
     /// Closes the presenter dock window if open.
     /// </summary>
     void CloseDock();

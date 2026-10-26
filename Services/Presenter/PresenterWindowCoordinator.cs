@@ -87,15 +87,23 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Minimized ||
         GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized;
 
-    public void ShowWindow(PresenterWindowKind kind)
+    public void ShowWindow(PresenterWindowKind kind) => ShowWindow(kind, activate: true);
+
+    public void ShowWindow(PresenterWindowKind kind, bool activate)
     {
         RunOnUIThread(() =>
         {
             switch (kind)
             {
                 case PresenterWindowKind.SwitchDeck:
+                    if (_dockService.IsDockOpen && !_dockService.IsMinimized && !_dockService.IsAutoHidden)
+                    {
+                        if (activate) _dockService.ShowDock();
+                        return;
+                    }
                     if (_dockService.IsMinimized || _dockService.IsAutoHidden) _dockService.RestoreDock();
-                    else _dockService.ShowDock();
+                    else if (activate) _dockService.ShowDock();
+                    else _dockService.ShowDock(activate: false);
                     break;
                 case PresenterWindowKind.DrawingTools:
                     if (_toolbarService.IsMinimized) _toolbarService.RestoreToolbar();
@@ -104,6 +112,19 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 case PresenterWindowKind.MusicPlayer:
                     if (_musicService.IsMinimized) _musicService.RestoreWindow();
                     else _musicService.ShowWindow();
+                    break;
+            }
+        });
+    }
+
+    public void ReassertTopmost(PresenterWindowKind kind)
+    {
+        RunOnUIThread(() =>
+        {
+            switch (kind)
+            {
+                case PresenterWindowKind.SwitchDeck:
+                    _dockService.ReassertTopmost();
                     break;
             }
         });
