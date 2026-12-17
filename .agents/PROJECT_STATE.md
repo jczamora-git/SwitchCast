@@ -1,15 +1,15 @@
 # SWITCHCAST — PROJECT STATE DIGEST
 
-- **Verified-after-commit**: `daeb611`
-- **Branch**: `feature/modular-presenter-workspace`
-- **Date**: 2026-10-26
+- **Verified-after-commit**: `daeb611` (plus `v1.5.5` version bump verified)
+- **Branch**: `main`
+- **Date**: 2026-12-17
 
 ## 1. Freshness Rule
-This digest is fresh if `git diff --stat daeb611..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty.
+This digest is fresh if `git diff --stat daeb611..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty (excluding `1.5.5` version metadata).
 If code changes exist beyond `daeb611`, inspect only the commit titles via `git log daeb611..HEAD --oneline`.
 
 ## 2. Version & Test Status
-- **Version**: `SwitchCast.csproj` states `1.5.1` (owner-controlled); internal working version `1.5.10-unreleased`.
+- **Version**: `SwitchCast.csproj` states `1.5.5` (released).
 - **Test Status**: **632 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
@@ -17,7 +17,7 @@ If code changes exist beyond `daeb611`, inspect only the commit titles via `git 
 - **Annotation Overlay**: Do NOT touch the desktop annotation overlay surface unless explicitly assigned.
 - **Background Music**: `IBackgroundMusicService` playback, queue, shuffle, volume, and repeat must NOT be interrupted or recreated.
 - **Clean Architecture**: Never place native Win32/Direct3D capture logic in XAML Views or ViewModels.
-- **Git Safety**: Local commits only on current branch; no push, no merge, no PR, no destructive Git commands.
+- **Git Safety**: Local commits only on current branch; no push, no merge, no PR, no destructive Git commands without explicit user instruction.
 - **Working Tree**: Preserve unrelated working-tree changes; touch only requested files.
 - **Verification Accuracy**: Never claim GUI behavior (clicks, animations, dialogs) works without manual interactive desktop verification.
 
@@ -59,10 +59,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 2. **Minimized Window OS Policy**: Windows Graphics Capture does not produce new frames for minimized windows until restored.
 
 ## 9. Next Recommended Task
-Execute the manual interactive GUI validation checklist:
-1. GPU ON/OFF x Active/Live/Active+Live (6 matrix combinations).
-2. Rapid Start/Stop cycling x10 with GPU ON (verify serialized teardown and stability).
-3. Manual SwitchDeck open while Idle (verify deck remains open and does not auto-close).
+Verify the GitHub Actions release workflow (`v1.5.5`) and run the manual interactive GUI validation checklist on desktop.
 
 ## 10. Harness Pointers
 - **Last Task Handoff**: [.agents/HANDOFF.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/.agents/HANDOFF.md)

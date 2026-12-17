@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
+## [1.5.5] - 2026-12-17
+
+### Released (chore / release)
+- Bumped application, manifest, installer, and fallback version metadata from `1.5.1` to `1.5.5`.
+- Created [docs/releases/v1.5.5.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/releases/v1.5.5.md) covering the Modular Presenter Workspace, SwitchDeck redesign & Z-order/lifecycle fixes, Live Desktop Annotation Overlay, compact Music Player, Session Crash Diagnostics, and GPU swapchain teardown/deadlock fixes.
+- Merged `feature/modular-presenter-workspace` into `main`, tagged `v1.5.5`, and pushed to `origin`.
+
+---
+
 ## [Unreleased — Surgical Deck Regression & Native Crash Fixes] - 2026-10-26 (working version 1.5.10-unreleased)
 
 ### Fixed (fix / deck / ui / gpu / lifecycle)
