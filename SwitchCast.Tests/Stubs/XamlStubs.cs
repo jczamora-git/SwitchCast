@@ -43,6 +43,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
     public class BitmapImage : ImageSource
     {
         public Uri? UriSource { get; set; }
+        public int DecodePixelWidth { get; set; }
 
         public BitmapImage() { }
 
@@ -50,6 +51,8 @@ namespace Microsoft.UI.Xaml.Media.Imaging
         {
             UriSource = uriSource;
         }
+
+        public void SetSource(object? streamSource) { }
     }
 }
 

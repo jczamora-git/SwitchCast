@@ -218,6 +218,7 @@ public partial class App : Application
         // ViewModels
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<SourcesViewModel>();
+        services.AddSingleton<PowerPointSlideControlViewModel>();
         services.AddTransient<DashboardViewModel>();
         services.AddTransient<PresentationViewModel>();
         services.AddTransient<PresenterDockViewModel>();

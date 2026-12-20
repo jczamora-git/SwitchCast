@@ -41,6 +41,16 @@ public interface INavigationService
     bool NavigateToDashboard(object? parameter = null);
 
     /// <summary>
+    /// Navigates to the dedicated Sources management view.
+    /// </summary>
+    bool NavigateToSources(object? parameter = null);
+
+    /// <summary>
+    /// Navigates to the dedicated PowerPoint Slide Control workspace view.
+    /// </summary>
+    bool NavigateToPowerPointSlideControl(object? parameter = null);
+
+    /// <summary>
     /// Navigates to the dedicated Music & Playlists library view.
     /// </summary>
     bool NavigateToMusicLibrary(object? parameter = null);

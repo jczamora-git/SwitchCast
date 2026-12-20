@@ -79,6 +79,36 @@ public class NavigationService : INavigationService
         return false;
     }
 
+    public bool NavigateToSources(object? parameter = null)
+    {
+        var sourcesType = Type.GetType("SwitchCast.Views.SourcesPage, SwitchCast") ??
+                          AppDomain.CurrentDomain.GetAssemblies()
+                              .Select(a => a.GetType("SwitchCast.Views.SourcesPage"))
+                              .FirstOrDefault(t => t is not null);
+
+        if (sourcesType is not null)
+        {
+            return NavigateTo(sourcesType, parameter);
+        }
+
+        return false;
+    }
+
+    public bool NavigateToPowerPointSlideControl(object? parameter = null)
+    {
+        var slideControlType = Type.GetType("SwitchCast.Views.PowerPointSlideControlPage, SwitchCast") ??
+                               AppDomain.CurrentDomain.GetAssemblies()
+                                   .Select(a => a.GetType("SwitchCast.Views.PowerPointSlideControlPage"))
+                                   .FirstOrDefault(t => t is not null);
+
+        if (slideControlType is not null)
+        {
+            return NavigateTo(slideControlType, parameter);
+        }
+
+        return false;
+    }
+
     public bool NavigateToMusicLibrary(object? parameter = null)
     {
         var musicLibraryType = Type.GetType("SwitchCast.Views.MusicLibraryPage, SwitchCast") ??

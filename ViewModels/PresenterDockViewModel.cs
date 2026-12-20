@@ -95,6 +95,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         }
 
         InitializePlaybackTimer();
+        SyncZoomState();
     }
 
     /// <summary>
@@ -110,6 +111,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         _dispatcherQueue = dispatcherQueue;
         _dispatcher = dispatcherQueue is not null ? new DispatcherQueueAdapter(dispatcherQueue) : null;
         InitializePlaybackTimer();
+        SyncZoomState();
     }
 
     /// <summary>
@@ -770,6 +772,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PresentationCursorGlyph));
         OnPropertyChanged(nameof(PresentationCursorTooltip));
         OnPropertyChanged(nameof(PresentationCursorOpacity));
+        SyncZoomState();
     }
 
     /// <summary>
@@ -843,6 +846,218 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         {
             _dockService.MinimizeDock();
         }
+    }
+
+    [ObservableProperty]
+    private bool _isSelectingZoomRegion;
+
+    [ObservableProperty]
+    private bool _isRegionZoomToolbarOpen;
+
+    [ObservableProperty]
+    private ZoomRegion? _pendingZoomRegion;
+
+    [ObservableProperty]
+    private RegionZoomState _zoomState = RegionZoomState.Inactive;
+
+    public bool IsRegionZoomActive => _presentationCoordinator.IsRegionZoomActive;
+
+    public bool CanUseRegionZoom =>
+        IsPresenting &&
+        (_presentationCoordinator.CurrentPresentationSource is not null || _presentationStateService.ActiveSource is not null);
+
+    public bool CanEditRegion => CanUseRegionZoom && (IsRegionZoomActive || PendingZoomRegion is { IsValid: true });
+
+    public bool CanApplyPendingZoom =>
+        CanUseRegionZoom &&
+        PendingZoomRegion is { IsValid: true } &&
+        !Equals(PendingZoomRegion, _presentationCoordinator.ActiveZoomRegion);
+
+    public bool CanZoomIn =>
+        CanUseRegionZoom &&
+        (_presentationCoordinator.ActiveZoomRegion ?? PendingZoomRegion) is { } r &&
+        r.Width > ZoomRegion.MinimumNormalizedExtent + 0.005 &&
+        r.Height > ZoomRegion.MinimumNormalizedExtent + 0.005;
+
+    public bool CanZoomOut => CanUseRegionZoom && IsRegionZoomActive;
+
+    public string RegionZoomButtonTooltip
+    {
+        get
+        {
+            if (IsRegionZoomToolbarOpen) return "Hide Region Zoom Tools";
+            if (!CanUseRegionZoom) return "Region Zoom (Start presenting to enable)";
+            if (IsRegionZoomActive) return $"Region Zoom ({_presentationCoordinator.ActiveZoomRegion?.ApproximateMagnification:F1}x)";
+            return "Show Region Zoom Tools";
+        }
+    }
+
+    public string RegionZoomLevelBadgeText =>
+        IsRegionZoomActive && _presentationCoordinator.ActiveZoomRegion is { } r
+            ? $"{r.ApproximateMagnification:F1}x"
+            : string.Empty;
+
+    public Visibility RegionZoomLevelBadgeVisibility =>
+        IsRegionZoomActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public string RegionZoomStatusText
+    {
+        get
+        {
+            if (!CanUseRegionZoom)
+            {
+                return "No active live source on air. Start presenting to use Region Zoom.";
+            }
+
+            return ZoomState switch
+            {
+                RegionZoomState.Selecting => "Selecting a new region...",
+                RegionZoomState.Editing => "Editing region (current zoom stays live until Apply).",
+                _ when IsRegionZoomActive => $"Active Zoom: ~{_presentationCoordinator.ActiveZoomRegion?.ApproximateMagnification:F1}x",
+                _ => "Select a region of the live source to magnify."
+            };
+        }
+    }
+
+    public Visibility ResetZoomButtonVisibility => IsRegionZoomActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility SelectRegionButtonVisibility =>
+        CanUseRegionZoom && !IsRegionZoomActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility EditRegionButtonVisibility =>
+        CanUseRegionZoom && IsRegionZoomActive ? Visibility.Visible : Visibility.Collapsed;
+
+    public double RegionZoomButtonOpacity => CanUseRegionZoom ? 1.0 : 0.45;
+
+    public event EventHandler<bool>? RegionZoomRequested;
+    public event EventHandler? RegionZoomToolbarToggleRequested;
+    public event EventHandler? RegionZoomToolbarCloseRequested;
+
+    [RelayCommand]
+    private void ToggleRegionZoomToolbar()
+    {
+        RegionZoomToolbarToggleRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void CloseRegionZoomToolbar()
+    {
+        RegionZoomToolbarCloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseRegionZoom))]
+    private void RequestRegionZoom()
+    {
+        RegionZoomRequested?.Invoke(this, IsRegionZoomActive);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseRegionZoom))]
+    private void SelectRegion()
+    {
+        RegionZoomRequested?.Invoke(this, false);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEditRegion))]
+    private void EditRegion()
+    {
+        RegionZoomRequested?.Invoke(this, true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApplyPendingZoom))]
+    private void ApplyPendingZoom()
+    {
+        if (PendingZoomRegion is { IsValid: true } pending)
+        {
+            _presentationCoordinator.SetZoomRegion(pending);
+            PendingZoomRegion = null;
+            SyncZoomState();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanZoomIn))]
+    private void ZoomIn()
+    {
+        if (_presentationCoordinator.ActiveZoomRegion is { } current)
+        {
+            _presentationCoordinator.SetZoomRegion(current.ZoomIn());
+            SyncZoomState();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanZoomOut))]
+    private void ZoomOut()
+    {
+        if (_presentationCoordinator.ActiveZoomRegion is { } current)
+        {
+            _presentationCoordinator.SetZoomRegion(current.ZoomOut());
+            SyncZoomState();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsRegionZoomActive))]
+    private void ResetRegionZoom()
+    {
+        PendingZoomRegion = null;
+        _presentationCoordinator.ResetZoom();
+        SyncZoomState();
+    }
+
+    partial void OnIsRegionZoomToolbarOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(RegionZoomButtonTooltip));
+        NotifyToolsGroupProperties();
+    }
+
+    partial void OnPendingZoomRegionChanged(ZoomRegion? value)
+    {
+        SyncZoomState();
+    }
+
+    partial void OnIsSelectingZoomRegionChanged(bool value)
+    {
+        SyncZoomState();
+    }
+
+    partial void OnZoomStateChanged(RegionZoomState value)
+    {
+        OnPropertyChanged(nameof(RegionZoomButtonTooltip));
+        OnPropertyChanged(nameof(RegionZoomStatusText));
+        NotifyToolsGroupProperties();
+    }
+
+    public void SyncZoomState()
+    {
+        if (!CanUseRegionZoom)
+        {
+            ZoomState = RegionZoomState.Inactive;
+        }
+        else if (!IsSelectingZoomRegion)
+        {
+            ZoomState = IsRegionZoomActive ? RegionZoomState.Zoomed : RegionZoomState.Inactive;
+        }
+
+        OnPropertyChanged(nameof(IsRegionZoomActive));
+        OnPropertyChanged(nameof(CanUseRegionZoom));
+        OnPropertyChanged(nameof(CanEditRegion));
+        OnPropertyChanged(nameof(CanApplyPendingZoom));
+        OnPropertyChanged(nameof(CanZoomIn));
+        OnPropertyChanged(nameof(CanZoomOut));
+        OnPropertyChanged(nameof(RegionZoomButtonTooltip));
+        OnPropertyChanged(nameof(RegionZoomLevelBadgeText));
+        OnPropertyChanged(nameof(RegionZoomLevelBadgeVisibility));
+        OnPropertyChanged(nameof(RegionZoomStatusText));
+        OnPropertyChanged(nameof(ResetZoomButtonVisibility));
+        OnPropertyChanged(nameof(SelectRegionButtonVisibility));
+        OnPropertyChanged(nameof(EditRegionButtonVisibility));
+        OnPropertyChanged(nameof(RegionZoomButtonOpacity));
+        RequestRegionZoomCommand.NotifyCanExecuteChanged();
+        SelectRegionCommand.NotifyCanExecuteChanged();
+        EditRegionCommand.NotifyCanExecuteChanged();
+        ApplyPendingZoomCommand.NotifyCanExecuteChanged();
+        ZoomInCommand.NotifyCanExecuteChanged();
+        ZoomOutCommand.NotifyCanExecuteChanged();
+        ResetRegionZoomCommand.NotifyCanExecuteChanged();
+        NotifyToolsGroupProperties();
     }
 
     [RelayCommand]
@@ -974,6 +1189,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PresentationCursorGlyph));
         OnPropertyChanged(nameof(PresentationCursorTooltip));
         OnPropertyChanged(nameof(PresentationCursorOpacity));
+        SyncZoomState();
     }
 
     #region Background Music SwitchDeck Controls
@@ -1321,7 +1537,7 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     public Visibility ToolsCollapsedVisibility => IsToolsGroupExpanded ? Visibility.Collapsed : Visibility.Visible;
     public string ToolsGroupChevronGlyph => IsToolsGroupExpanded ? "\uE70E" : "\uE70D";
     public string ToolsGroupHeaderTooltip => IsToolsGroupExpanded ? "Collapse Presenter Tools" : "Expand Presenter Tools";
-    public Visibility ToolsGroupIndicatorVisibility => (!IsToolsGroupExpanded && (IsDrawingToolbarVisible || IsMusicPlayerVisible || IsBackgroundMusicPlaying)) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ToolsGroupIndicatorVisibility => (!IsToolsGroupExpanded && (IsDrawingToolbarVisible || IsMusicPlayerVisible || IsBackgroundMusicPlaying || IsRegionZoomActive || IsSelectingZoomRegion)) ? Visibility.Visible : Visibility.Collapsed;
 
     public void NotifyToolsGroupProperties()
     {

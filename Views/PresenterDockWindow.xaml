@@ -296,6 +296,25 @@
                                       FontSize="11"
                                       Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
                         </Button>
+
+                        <!-- Region Zoom Tool (Toggles right-docked floating toolbar) -->
+                        <Button x:Name="RegionZoomButton"
+                                Command="{x:Bind ViewModel.ToggleRegionZoomToolbarCommand}"
+                                Style="{StaticResource DockIconButtonStyle}"
+                                Opacity="{x:Bind ViewModel.RegionZoomButtonOpacity, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.RegionZoomButtonTooltip, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE71E;"
+                                          FontSize="11"
+                                          Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.RegionZoomLevelBadgeText, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.RegionZoomLevelBadgeVisibility, Mode=OneWay}"
+                                           FontSize="9"
+                                           FontWeight="Bold"
+                                           Foreground="#4ADE80"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
 

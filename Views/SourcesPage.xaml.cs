@@ -1,12 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using SwitchCast.Models;
 using SwitchCast.ViewModels;
 
 namespace SwitchCast.Views;
 
 /// <summary>
-/// Source management page for discovering and organizing presentation windows, monitors, and direct media files.
+/// vMix-inspired visual Source Rack workspace for managing queued presentation inputs.
 /// </summary>
 public sealed partial class SourcesPage : Page
 {
@@ -19,10 +21,12 @@ public sealed partial class SourcesPage : Page
 
     public SourcesViewModel ViewModel { get; }
 
-    private async void OnPageLoaded(object sender, RoutedEventArgs e)
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
-        double availableWidth = RootContentStackPanel.ActualWidth > 0 ? RootContentStackPanel.ActualWidth : ActualWidth;
-        UpdateResponsiveLayout(availableWidth);
+        base.OnNavigatedTo(e);
+        ViewModel.SetDispatcherQueue(DispatcherQueue);
+        ViewModel.SetPageVisibility(true);
+        ViewModel.SyncQueuedRackItems();
 
         if (!ViewModel.HasDiscoveredSources && !ViewModel.IsRefreshing)
         {
@@ -30,104 +34,33 @@ public sealed partial class SourcesPage : Page
         }
     }
 
-    private void OnRootContentSizeChanged(object sender, SizeChangedEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        UpdateResponsiveLayout(e.NewSize.Width);
+        base.OnNavigatedFrom(e);
+        ViewModel.SetPageVisibility(false);
     }
 
-    private void UpdateResponsiveLayout(double availableWidth)
+    private async void OnPageLoaded(object sender, RoutedEventArgs e)
     {
-        if (availableWidth <= 0)
+        ViewModel.SetPageVisibility(true);
+        ViewModel.SyncQueuedRackItems();
+
+        if (!ViewModel.HasDiscoveredSources && !ViewModel.IsRefreshing)
         {
-            return;
+            await ViewModel.RefreshSourcesCommand.ExecuteAsync(null);
         }
+    }
 
-        if (availableWidth >= 840)
+    private void OnPageUnloaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SetPageVisibility(false);
+    }
+
+    private void OnRackScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width > 0)
         {
-            // Wide layout (840 px and above):
-            // Header actions right-aligned; search and category dropdown share a toolbar row
-            HeaderGrid.RowDefinitions[1].Height = new GridLength(0);
-            Grid.SetRow(HeaderActionsPanel, 0);
-            Grid.SetColumn(HeaderActionsPanel, 1);
-            Grid.SetColumnSpan(HeaderActionsPanel, 1);
-            HeaderActionsPanel.HorizontalAlignment = HorizontalAlignment.Right;
-            HeaderActionsPanel.Margin = new Thickness(0);
-
-            Grid.SetRow(SearchBoxContainer, 0);
-            Grid.SetColumn(SearchBoxContainer, 0);
-            Grid.SetColumnSpan(SearchBoxContainer, 1);
-
-            Grid.SetRow(CategoryComboBox, 0);
-            Grid.SetColumn(CategoryComboBox, 1);
-            Grid.SetColumnSpan(CategoryComboBox, 1);
-            CategoryComboBox.Width = 210;
-            CategoryComboBox.HorizontalAlignment = HorizontalAlignment.Left;
-
-            Grid.SetRow(QueuedOnlyCheckBox, 0);
-            Grid.SetColumn(QueuedOnlyCheckBox, 2);
-            Grid.SetColumnSpan(QueuedOnlyCheckBox, 1);
-            QueuedOnlyCheckBox.Margin = new Thickness(4, 0, 0, 0);
-
-            QueueSummaryHotkeyHint.Visibility = Visibility.Visible;
-            RootContentStackPanel.Padding = new Thickness(24, 18, 24, 24);
-        }
-        else if (availableWidth >= 560)
-        {
-            // Medium layout (560–839 px):
-            // Header actions wrap; search occupies full row; category and Queued Only share next row
-            HeaderGrid.RowDefinitions[1].Height = GridLength.Auto;
-            Grid.SetRow(HeaderActionsPanel, 1);
-            Grid.SetColumn(HeaderActionsPanel, 0);
-            Grid.SetColumnSpan(HeaderActionsPanel, 2);
-            HeaderActionsPanel.HorizontalAlignment = HorizontalAlignment.Left;
-            HeaderActionsPanel.Margin = new Thickness(0, 8, 0, 0);
-
-            Grid.SetRow(SearchBoxContainer, 0);
-            Grid.SetColumn(SearchBoxContainer, 0);
-            Grid.SetColumnSpan(SearchBoxContainer, 3);
-
-            Grid.SetRow(CategoryComboBox, 1);
-            Grid.SetColumn(CategoryComboBox, 0);
-            Grid.SetColumnSpan(CategoryComboBox, 1);
-            CategoryComboBox.Width = 210;
-            CategoryComboBox.HorizontalAlignment = HorizontalAlignment.Left;
-
-            Grid.SetRow(QueuedOnlyCheckBox, 1);
-            Grid.SetColumn(QueuedOnlyCheckBox, 1);
-            Grid.SetColumnSpan(QueuedOnlyCheckBox, 2);
-            QueuedOnlyCheckBox.Margin = new Thickness(10, 0, 0, 0);
-
-            QueueSummaryHotkeyHint.Visibility = Visibility.Collapsed;
-            RootContentStackPanel.Padding = new Thickness(20, 16, 20, 24);
-        }
-        else
-        {
-            // Narrow layout (Below 560 px):
-            // Stack search, category selector, and secondary controls vertically
-            HeaderGrid.RowDefinitions[1].Height = GridLength.Auto;
-            Grid.SetRow(HeaderActionsPanel, 1);
-            Grid.SetColumn(HeaderActionsPanel, 0);
-            Grid.SetColumnSpan(HeaderActionsPanel, 2);
-            HeaderActionsPanel.HorizontalAlignment = HorizontalAlignment.Left;
-            HeaderActionsPanel.Margin = new Thickness(0, 8, 0, 0);
-
-            Grid.SetRow(SearchBoxContainer, 0);
-            Grid.SetColumn(SearchBoxContainer, 0);
-            Grid.SetColumnSpan(SearchBoxContainer, 3);
-
-            Grid.SetRow(CategoryComboBox, 1);
-            Grid.SetColumn(CategoryComboBox, 0);
-            Grid.SetColumnSpan(CategoryComboBox, 3);
-            CategoryComboBox.Width = double.NaN;
-            CategoryComboBox.HorizontalAlignment = HorizontalAlignment.Stretch;
-
-            Grid.SetRow(QueuedOnlyCheckBox, 2);
-            Grid.SetColumn(QueuedOnlyCheckBox, 0);
-            Grid.SetColumnSpan(QueuedOnlyCheckBox, 3);
-            QueuedOnlyCheckBox.Margin = new Thickness(0, 4, 0, 0);
-
-            QueueSummaryHotkeyHint.Visibility = Visibility.Collapsed;
-            RootContentStackPanel.Padding = new Thickness(16, 12, 16, 20);
+            ViewModel.UpdateRackLayoutForWidth(e.NewSize.Width);
         }
     }
 
@@ -136,19 +69,142 @@ public sealed partial class SourcesPage : Page
         ViewModel.DismissImportNotice();
     }
 
-    private async void OnRemoveMediaClicked(object sender, RoutedEventArgs e)
+    private async void OnAddSourceClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.DataContext is SelectableSourceItem item)
+        if (XamlRoot is null)
         {
-            if (item.Source is Models.PowerPointSource)
-            {
-                ViewModel.RemovePowerPoint(item);
-            }
-            else
-            {
-                await ViewModel.RemoveMediaCommand.ExecuteAsync(item);
-            }
+            return;
+        }
+
+        if (!ViewModel.HasDiscoveredSources && !ViewModel.IsRefreshing)
+        {
+            await ViewModel.RefreshSourcesCommand.ExecuteAsync(null);
+        }
+
+        var dialog = new AddSourceDialog(ViewModel)
+        {
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
+    }
+
+    private void OnRackCardSelected(object? sender, SourceRackItem item)
+    {
+        ViewModel.SelectRackItem(item);
+    }
+
+    private async void OnRackCardActivateRequested(object? sender, SourceRackItem item)
+    {
+        await ViewModel.ActivateRackItemAsync(item);
+    }
+
+    private async void OnRackCardRenameRequested(object? sender, SourceRackItem item)
+    {
+        await ShowRenameDialogAsync(item);
+    }
+
+    private async void OnRackCardPropertiesRequested(object? sender, SourceRackItem item)
+    {
+        await ShowPropertiesDialogAsync(item);
+    }
+
+    private void OnRackCardRefreshRequested(object? sender, SourceRackItem item)
+    {
+        ViewModel.SelectRackItem(item);
+        if (ViewModel.RefreshSelectedRackItemCommand.CanExecute(null))
+        {
+            ViewModel.RefreshSelectedRackItemCommand.Execute(null);
         }
     }
-}
 
+    private async void OnRackCardRemoveRequested(object? sender, SourceRackItem item)
+    {
+        await ViewModel.RemoveRackItemAsync(item);
+    }
+
+    private async void OnRenameSelectedClicked(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedRackItem is not null)
+        {
+            await ShowRenameDialogAsync(ViewModel.SelectedRackItem);
+        }
+    }
+
+    private async void OnDetailsSelectedClicked(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedRackItem is not null)
+        {
+            await ShowPropertiesDialogAsync(ViewModel.SelectedRackItem);
+        }
+    }
+
+    private async Task ShowRenameDialogAsync(SourceRackItem item)
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var textBox = new TextBox
+        {
+            Text = item.Title,
+            PlaceholderText = "Display label (leave blank to reset)",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        var dialog = new ContentDialog
+        {
+            Title = "Rename Source Label",
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            Content = textBox,
+            XamlRoot = XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Primary)
+        {
+            ViewModel.RenameRackItem(item, textBox.Text);
+        }
+    }
+
+    private async Task ShowPropertiesDialogAsync(SourceRackItem item)
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var details = new StackPanel { Spacing = 6 };
+        details.Children.Add(new TextBlock { Text = $"Display Label: {item.Title}", TextWrapping = TextWrapping.Wrap });
+        details.Children.Add(new TextBlock { Text = $"Type: {item.TypeLabel}" });
+        details.Children.Add(new TextBlock { Text = $"Status: {item.StatusText}" });
+        details.Children.Add(new TextBlock { Text = $"Source ID: {item.Id}", TextWrapping = TextWrapping.Wrap });
+
+        if (!string.IsNullOrWhiteSpace(item.Subtitle))
+        {
+            details.Children.Add(new TextBlock { Text = $"Details: {item.Subtitle}", TextWrapping = TextWrapping.Wrap });
+        }
+
+        if (item.Source is MediaFileSource media)
+        {
+            details.Children.Add(new TextBlock { Text = $"File: {media.FilePath}", TextWrapping = TextWrapping.Wrap });
+        }
+        else if (item.Source is PowerPointSource ppt)
+        {
+            details.Children.Add(new TextBlock { Text = $"File: {ppt.FilePath}", TextWrapping = TextWrapping.Wrap });
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Source Properties",
+            CloseButtonText = "Close",
+            Content = details,
+            XamlRoot = XamlRoot
+        };
+
+        await dialog.ShowAsync();
+    }
+}

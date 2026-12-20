@@ -94,6 +94,11 @@ public class UserSettings
     public bool AutoFullscreenOnExternalDisplay { get; set; } = true;
 
     /// <summary>
+    /// Preferred number of columns per row in the Sources Rack grid (2 to 6).
+    /// </summary>
+    public int SourceRackColumns { get; set; } = 3;
+
+    /// <summary>
     /// Device name of user-preferred presentation monitor, or null for automatic selection.
     /// </summary>
     public string? PreferredDisplayDeviceName { get; set; } = null;

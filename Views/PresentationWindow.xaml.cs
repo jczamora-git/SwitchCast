@@ -88,6 +88,16 @@ public sealed partial class PresentationWindow : Window
                     }
                 });
             }
+            else if (e.PropertyName == nameof(PresentationViewModel.ActiveZoomRegion))
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (Volatile.Read(ref _isCleanedUp) == 0)
+                    {
+                        ApplyRegionZoomTransform();
+                    }
+                });
+            }
         };
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
 
@@ -378,6 +388,66 @@ public sealed partial class PresentationWindow : Window
     {
         UpdateSwapChainPanelAspectSize();
         RedrawAnnotations();
+        ApplyRegionZoomTransform();
+    }
+
+    private void OnZoomViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyRegionZoomTransform();
+    }
+
+    private void ApplyRegionZoomTransform()
+    {
+        var zoom = ViewModel.ActiveZoomRegion;
+        double containerW = ZoomViewportGrid.ActualWidth;
+        double containerH = ZoomViewportGrid.ActualHeight;
+
+        if (zoom is null || !zoom.IsValid || containerW <= 0 || containerH <= 0)
+        {
+            OutputContentContainer.RenderTransform = null;
+            ZoomViewportGrid.Clip = null;
+            return;
+        }
+
+        // Resolve unzoomed source bounds within ZoomViewportGrid
+        var contentBounds = GetVisibleContentBounds();
+        if (contentBounds.Width <= 0 || contentBounds.Height <= 0)
+        {
+            contentBounds = new Windows.Foundation.Rect(0, 0, containerW, containerH);
+        }
+
+        double rx = contentBounds.X + zoom.X * contentBounds.Width;
+        double ry = contentBounds.Y + zoom.Y * contentBounds.Height;
+        double rw = Math.Max(1.0, zoom.Width * contentBounds.Width);
+        double rh = Math.Max(1.0, zoom.Height * contentBounds.Height);
+
+        double scale = Math.Min(containerW / rw, containerH / rh);
+        scale = Math.Clamp(scale, 1.0, 20.0);
+
+        double targetW = Math.Min(containerW, rw * scale);
+        double targetH = Math.Min(containerH, rh * scale);
+        double clipX = Math.Max(0.0, (containerW - targetW) / 2.0);
+        double clipY = Math.Max(0.0, (containerH - targetH) / 2.0);
+
+        double regionCenterX = rx + rw / 2.0;
+        double regionCenterY = ry + rh / 2.0;
+        double translateX = (containerW / 2.0) - (regionCenterX * scale);
+        double translateY = (containerH / 2.0) - (regionCenterY * scale);
+
+        OutputContentContainer.RenderTransform = new Microsoft.UI.Xaml.Media.CompositeTransform
+        {
+            ScaleX = scale,
+            ScaleY = scale,
+            CenterX = 0,
+            CenterY = 0,
+            TranslateX = translateX,
+            TranslateY = translateY
+        };
+
+        ZoomViewportGrid.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry
+        {
+            Rect = new Windows.Foundation.Rect(clipX, clipY, targetW, targetH)
+        };
     }
 
     private void UpdateSwapChainPanelAspectSize()

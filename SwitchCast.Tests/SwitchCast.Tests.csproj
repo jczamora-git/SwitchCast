@@ -98,6 +98,8 @@
     <Compile Include="..\ViewModels\AnnotationToolbarViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\MusicPlayerWindowViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SourcesViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
+    <Compile Include="..\ViewModels\SourceRackItem.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
+    <Compile Include="..\ViewModels\PowerPointSlideControlViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SelectableSourceItem.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\SettingsViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\MusicLibraryViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />

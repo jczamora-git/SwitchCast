@@ -70,6 +70,11 @@
                         <FontIcon Glyph="&#xE7F4;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Slide Control" Tag="SlideControl">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE786;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Music &amp; Playlists" Tag="MusicLibrary">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8D6;" />

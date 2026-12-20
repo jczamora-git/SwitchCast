@@ -3,9 +3,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Media.Imaging;
 using SwitchCast.Models;
 using SwitchCast.Services;
+using SwitchCast.Services.Capture;
 using SwitchCast.Services.Media;
+using Windows.Graphics.Imaging;
 
 namespace SwitchCast.ViewModels;
 
@@ -23,8 +26,13 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
     private readonly Services.PowerPoint.IPowerPointPresentationService? _powerPointService;
     private readonly Services.Camera.ICameraDiscoveryService? _cameraDiscoveryService;
     private readonly IApplicationSettingsService? _settingsService;
+    private readonly IPresentationCoordinator? _presentationCoordinator;
+    private readonly IWin32DiagnosticCaptureService? _diagnosticCaptureService;
     private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
     private IUIThreadDispatcher? _dispatcher;
+    private CancellationTokenSource? _thumbnailRefreshCts;
+    private CancellationTokenSource? _thumbnailLoopCts;
+    private bool _isPageVisible;
     private bool _disposed;
 
     private readonly List<SelectableSourceItem> _allWindows = [];
@@ -80,6 +88,27 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _cameraCategoryHeader = "Cameras (0)";
 
+    [ObservableProperty]
+    private SourceRackItem? _selectedRackItem;
+
+    [ObservableProperty]
+    private bool _isActivatingSource;
+
+    [ObservableProperty]
+    private int _sourceRackColumns = 3;
+
+    [ObservableProperty]
+    private double _rackCardWidth = 240;
+
+    [ObservableProperty]
+    private double _rackCardThumbnailHeight = 126;
+
+    private double _lastRackAvailableWidth = 800;
+
+    public ObservableCollection<SourceRackItem> QueuedRackItems { get; } = [];
+
+    private readonly Dictionary<string, string> _customLabels = new(StringComparer.OrdinalIgnoreCase);
+
     public SourcesViewModel(
         IPresentationStateService presentationStateService,
         IWindowDiscoveryService windowDiscoveryService,
@@ -89,7 +118,9 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
         IMediaPickerService? mediaPickerService = null,
         IApplicationSettingsService? settingsService = null,
         Services.PowerPoint.IPowerPointPresentationService? powerPointService = null,
-        Services.Camera.ICameraDiscoveryService? cameraDiscoveryService = null)
+        Services.Camera.ICameraDiscoveryService? cameraDiscoveryService = null,
+        IPresentationCoordinator? presentationCoordinator = null,
+        IWin32DiagnosticCaptureService? diagnosticCaptureService = null)
     {
         _presentationStateService = presentationStateService ?? throw new ArgumentNullException(nameof(presentationStateService));
         _windowDiscoveryService = windowDiscoveryService ?? throw new ArgumentNullException(nameof(windowDiscoveryService));
@@ -100,6 +131,12 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
         _powerPointService = powerPointService;
         _cameraDiscoveryService = cameraDiscoveryService;
         _settingsService = settingsService;
+        _presentationCoordinator = presentationCoordinator;
+        _diagnosticCaptureService = diagnosticCaptureService;
+        if (_settingsService?.CurrentSettings is { } settings)
+        {
+            _sourceRackColumns = Math.Clamp(settings.SourceRackColumns, 2, 6);
+        }
         _dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _dispatcher = UIThreadDispatcherProvider.Resolve(null);
 
@@ -116,6 +153,12 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
 
         DisplayedSources = [];
         _presentationStateService.PropertyChanged += OnPresentationStatePropertyChanged;
+        if (_presentationCoordinator is not null)
+        {
+            _presentationCoordinator.PropertyChanged += OnPresentationCoordinatorPropertyChanged;
+        }
+
+        SyncQueuedRackItems();
     }
 
     public void SetDispatcherQueue(Microsoft.UI.Dispatching.DispatcherQueue? dispatcherQueue)
@@ -192,6 +235,17 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
     public string SearchFeedbackText => DisplayedSources.Count == 1 ? "1 result" : $"{DisplayedSources.Count} results";
 
     public int TotalSourcesCount => _allWindows.Count + _allDisplays.Count + _allMedia.Count + _allPowerPoint.Count + _allCameras.Count;
+
+    /// <summary>
+    /// Snapshot of all imported PowerPoint presentation sources.
+    /// </summary>
+    public IReadOnlyList<PowerPointSource> ImportedPowerPointSources =>
+        _allPowerPoint.Select(item => item.Source).OfType<PowerPointSource>().ToList();
+
+    /// <summary>
+    /// Raised when the imported PowerPoint sources collection changes.
+    /// </summary>
+    public event EventHandler? PowerPointSourcesChanged;
 
     public IReadOnlyList<string> CategoryDisplayOptions =>
         CategoryOptions.Select(c => c.DisplayText).ToList();
@@ -678,6 +732,7 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
         MediaCategoryHeader = CategoryOptions[3].DisplayText;
         PowerPointCategoryHeader = CategoryOptions[4].DisplayText;
         CameraCategoryHeader = CategoryOptions[5].DisplayText;
+        PowerPointSourcesChanged?.Invoke(this, EventArgs.Empty);
 
         OnPropertyChanged(nameof(TotalSourcesCount));
         OnPropertyChanged(nameof(CategoryDisplayOptions));
@@ -951,9 +1006,642 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
                 {
                     ApplyFilter();
                 }
+
+                SyncQueuedRackItems();
             });
         }
+        else if (e.PropertyName == nameof(IPresentationStateService.ActiveSource) ||
+                 e.PropertyName == nameof(IPresentationStateService.Status))
+        {
+            RunOnUIThread(UpdateRackLiveStates);
+        }
     }
+
+    private void OnPresentationCoordinatorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(IPresentationCoordinator.CurrentPresentationSource)
+            or nameof(IPresentationCoordinator.Status))
+        {
+            RunOnUIThread(UpdateRackLiveStates);
+        }
+    }
+
+    #region vMix-Inspired Source Rack Operations
+
+    public bool HasQueuedRackItems => QueuedRackItems.Count > 0;
+
+    public bool HasNoQueuedRackItems => QueuedRackItems.Count == 0;
+
+    public string QueuedCountBadgeText =>
+        $"{QueuedRackItems.Count} {(QueuedRackItems.Count == 1 ? "Input" : "Inputs")} Queued";
+
+    public int EffectiveRackColumns
+    {
+        get
+        {
+            const double minCardWidth = 120.0;
+            const double spacing = 12.0;
+            double usable = Math.Max(minCardWidth, _lastRackAvailableWidth - 20.0);
+            int maxByWidth = Math.Max(1, (int)Math.Floor(usable / (minCardWidth + spacing)));
+            return Math.Clamp(SourceRackColumns, 1, Math.Min(6, maxByWidth));
+        }
+    }
+
+    public string RackDensityText => $"{EffectiveRackColumns} per row";
+
+    public bool CanDecreaseRackDensity => SourceRackColumns > 2;
+
+    public bool CanIncreaseRackDensity => SourceRackColumns < 6;
+
+    public void UpdateRackLayoutForWidth(double availableWidth)
+    {
+        if (availableWidth <= 0)
+        {
+            return;
+        }
+
+        _lastRackAvailableWidth = availableWidth;
+        RecalculateRackCardDimensions();
+    }
+
+    private void RecalculateRackCardDimensions()
+    {
+        const double spacing = 12.0;
+        const double minCardWidth = 120.0;
+        int cols = EffectiveRackColumns;
+        // Subtract space for vertical scrollbar / padding (20 DIP) and all N card right-margins (cols * 12)
+        double usable = Math.Max(minCardWidth, _lastRackAvailableWidth - 20.0);
+        double cardW = Math.Floor((usable - (cols * spacing)) / cols);
+        cardW = Math.Max(minCardWidth, cardW);
+        double thumbW = Math.Max(104.0, cardW - 16.0);
+        double thumbH = Math.Round(thumbW * 9.0 / 16.0);
+
+        RackCardWidth = cardW;
+        RackCardThumbnailHeight = thumbH;
+        foreach (var item in QueuedRackItems)
+        {
+            item.CardWidth = cardW;
+            item.ThumbnailHeight = thumbH;
+        }
+        OnPropertyChanged(nameof(EffectiveRackColumns));
+        OnPropertyChanged(nameof(RackDensityText));
+    }
+
+    partial void OnSourceRackColumnsChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 2, 6);
+        if (clamped != value)
+        {
+            SourceRackColumns = clamped;
+            return;
+        }
+
+        if (_settingsService?.CurrentSettings is not null)
+        {
+            _settingsService.CurrentSettings.SourceRackColumns = clamped;
+            _ = _settingsService.SaveSettingsAsync();
+        }
+
+        RecalculateRackCardDimensions();
+        OnPropertyChanged(nameof(CanDecreaseRackDensity));
+        OnPropertyChanged(nameof(CanIncreaseRackDensity));
+        DecreaseRackDensityCommand.NotifyCanExecuteChanged();
+        IncreaseRackDensityCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanDecreaseRackDensity))]
+    private void DecreaseRackDensity()
+    {
+        if (SourceRackColumns > 2)
+        {
+            SourceRackColumns--;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanIncreaseRackDensity))]
+    private void IncreaseRackDensity()
+    {
+        if (SourceRackColumns < 6)
+        {
+            SourceRackColumns++;
+        }
+    }
+
+    public bool HasSelectedRackItem => SelectedRackItem is not null;
+
+    public bool CanActivateSelectedRackItem =>
+        SelectedRackItem is not null && SelectedRackItem.CanActivate && !IsActivatingSource;
+
+    public bool CanRefreshSelectedRackItem =>
+        SelectedRackItem is not null && SelectedRackItem.CanRefreshThumbnail;
+
+    public void SetPageVisibility(bool isVisible)
+    {
+        _isPageVisible = isVisible;
+        if (!isVisible)
+        {
+            _thumbnailLoopCts?.Cancel();
+            _thumbnailRefreshCts?.Cancel();
+        }
+        else
+        {
+            StartPeriodicThumbnailRefreshLoop();
+        }
+    }
+
+    private void StartPeriodicThumbnailRefreshLoop()
+    {
+        _thumbnailLoopCts?.Cancel();
+        _thumbnailLoopCts?.Dispose();
+        _thumbnailLoopCts = new CancellationTokenSource();
+        var ct = _thumbnailLoopCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            await RefreshRackThumbnailsAsync().ConfigureAwait(false);
+
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(750));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                {
+                    if (!_isPageVisible || _disposed)
+                    {
+                        break;
+                    }
+
+                    // Only refresh live window snapshots periodically; static images/PPT stay cached
+                    var windowItems = QueuedRackItems.Where(i => i.IsAvailable && i.Source is WindowSource).ToList();
+                    foreach (var winItem in windowItems)
+                    {
+                        if (ct.IsCancellationRequested || !_isPageVisible)
+                        {
+                            break;
+                        }
+
+                        await RefreshSingleRackThumbnailAsync(winItem, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected on page leave / dispose
+            }
+        }, ct);
+    }
+
+    partial void OnSelectedRackItemChanged(SourceRackItem? value)
+    {
+        foreach (var item in QueuedRackItems)
+        {
+            bool selected = ReferenceEquals(item, value);
+            if (item.IsRackSelected != selected)
+            {
+                item.IsRackSelected = selected;
+            }
+        }
+
+        OnPropertyChanged(nameof(HasSelectedRackItem));
+        OnPropertyChanged(nameof(CanActivateSelectedRackItem));
+        OnPropertyChanged(nameof(CanRefreshSelectedRackItem));
+        ActivateSelectedSourceCommand.NotifyCanExecuteChanged();
+        RemoveSelectedRackItemCommand.NotifyCanExecuteChanged();
+        RefreshSelectedRackItemCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsActivatingSourceChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanActivateSelectedRackItem));
+        ActivateSelectedSourceCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    public void SelectRackItem(SourceRackItem? item)
+    {
+        SelectedRackItem = item;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanActivateSelectedRackItem))]
+    private async Task ActivateSelectedSourceAsync()
+    {
+        await ActivateRackItemAsync(SelectedRackItem);
+    }
+
+    public async Task ActivateRackItemAsync(SourceRackItem? item)
+    {
+        if (item is null || !item.IsAvailable || item.IsLive || IsActivatingSource || _presentationCoordinator is null)
+        {
+            return;
+        }
+
+        IsActivatingSource = true;
+        ErrorMessage = string.Empty;
+        HasError = false;
+
+        try
+        {
+            if (_presentationCoordinator.Status == PresentationStatus.Idle ||
+                !_presentationCoordinator.IsOutputWindowOpen)
+            {
+                await _presentationCoordinator.StartPresentationAsync(item.Source);
+            }
+            else
+            {
+                await _presentationCoordinator.ExecuteSourceSwitchAsync(item.Source);
+            }
+
+            UpdateRackLiveStates();
+        }
+        catch (Exception ex)
+        {
+            HasError = true;
+            ErrorMessage = $"Failed to activate source: {ex.Message}";
+        }
+        finally
+        {
+            IsActivatingSource = false;
+        }
+    }
+
+    public void RenameRackItem(SourceRackItem? item, string? newLabel)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        var trimmed = newLabel?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            _customLabels.Remove(item.Id);
+            item.CustomLabel = null;
+        }
+        else
+        {
+            _customLabels[item.Id] = trimmed;
+            item.CustomLabel = trimmed;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelectedRackItem))]
+    private async Task RemoveSelectedRackItemAsync()
+    {
+        await RemoveRackItemAsync(SelectedRackItem);
+    }
+
+    public async Task RemoveRackItemAsync(SourceRackItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (item.IsLive && _presentationCoordinator is not null &&
+            _presentationCoordinator.Status != PresentationStatus.Idle)
+        {
+            await _presentationCoordinator.StopPresentationAsync();
+        }
+
+        _presentationStateService.RemoveSelectedSource(item.Id);
+        SyncQueuedRackItems();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRefreshSelectedRackItem))]
+    private async Task RefreshSelectedRackItemAsync()
+    {
+        if (SelectedRackItem is not null)
+        {
+            await RefreshSingleRackThumbnailAsync(SelectedRackItem, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Adds a discovered source to the queue without activating it or disturbing the live output.
+    /// Returns true if added; false if already queued or invalid.
+    /// </summary>
+    public bool AddSourceToQueue(SelectableSourceItem? item)
+    {
+        if (item is null)
+        {
+            return false;
+        }
+
+        if (_presentationStateService.IsSourceSelected(item.Id))
+        {
+            return false;
+        }
+
+        bool added = _presentationStateService.AddSelectedSource(item.Source);
+        if (added)
+        {
+            SyncQueuedRackItems();
+        }
+
+        return added;
+    }
+
+    /// <summary>
+    /// Imports PowerPoint files, adds them to the library, and queues them without activating.
+    /// </summary>
+    public async Task<int> ImportAndQueuePowerPointAsync()
+    {
+        int before = _allPowerPoint.Count;
+        await AddPowerPointAsync();
+        int addedCount = 0;
+
+        for (int i = before; i < _allPowerPoint.Count; i++)
+        {
+            if (AddSourceToQueue(_allPowerPoint[i]))
+            {
+                addedCount++;
+            }
+        }
+
+        return addedCount;
+    }
+
+    /// <summary>
+    /// Imports media files (images or videos), adds them to the library, and queues them without activating.
+    /// </summary>
+    public async Task<int> ImportAndQueueMediaAsync(bool? imagesOnly = null)
+    {
+        int before = _allMedia.Count;
+        await AddMediaAsync();
+        int addedCount = 0;
+
+        for (int i = before; i < _allMedia.Count; i++)
+        {
+            var item = _allMedia[i];
+            if (imagesOnly == true && item.Source is not ImageMediaSource)
+            {
+                continue;
+            }
+            if (imagesOnly == false && item.Source is not VideoMediaSource)
+            {
+                continue;
+            }
+
+            if (AddSourceToQueue(item))
+            {
+                addedCount++;
+            }
+        }
+
+        return addedCount;
+    }
+
+    /// <summary>
+    /// Returns discoverable items for the Add Source dialog by category key:
+    /// "Window", "Display", "PowerPoint", "Camera", "Video", "Image".
+    /// </summary>
+    public IReadOnlyList<SelectableSourceItem> GetDiscoverableSourcesForDialog(string categoryKey, string? searchQuery = null)
+    {
+        IEnumerable<SelectableSourceItem> items = categoryKey switch
+        {
+            "Window" => _allWindows,
+            "Display" => _allDisplays,
+            "PowerPoint" => _allPowerPoint,
+            "Camera" => _allCameras,
+            "Video" => _allMedia.Where(m => m.Source is VideoMediaSource),
+            "Image" => _allMedia.Where(m => m.Source is ImageMediaSource),
+            _ => []
+        };
+
+        var query = searchQuery?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(query))
+        {
+            items = items.Where(i => MatchesSearch(i, query));
+        }
+
+        return items.ToList();
+    }
+
+    public void SyncQueuedRackItems()
+    {
+        var queuedSources = _presentationStateService.SelectedSources ?? Array.Empty<CaptureSource>();
+        var queuedIds = queuedSources.Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Remove items no longer in the queue
+        for (int i = QueuedRackItems.Count - 1; i >= 0; i--)
+        {
+            if (!queuedIds.Contains(QueuedRackItems[i].Id))
+            {
+                if (ReferenceEquals(SelectedRackItem, QueuedRackItems[i]))
+                {
+                    SelectedRackItem = null;
+                }
+                QueuedRackItems.RemoveAt(i);
+            }
+        }
+
+        // Update existing or add new items in queue order without clearing the whole rack
+        for (int i = 0; i < queuedSources.Count; i++)
+        {
+            var src = queuedSources[i];
+            int inputNum = i + 1;
+            var existing = QueuedRackItems.FirstOrDefault(r => string.Equals(r.Id, src.Id, StringComparison.OrdinalIgnoreCase));
+
+            if (existing is not null)
+            {
+                existing.UpdateSource(src, inputNum);
+                int currentIdx = QueuedRackItems.IndexOf(existing);
+                if (currentIdx != i && i < QueuedRackItems.Count)
+                {
+                    QueuedRackItems.Move(currentIdx, i);
+                }
+            }
+            else
+            {
+                var rackItem = new SourceRackItem(src, inputNum)
+                {
+                    CardWidth = RackCardWidth,
+                    ThumbnailHeight = RackCardThumbnailHeight
+                };
+                if (_customLabels.TryGetValue(src.Id, out var label))
+                {
+                    rackItem.CustomLabel = label;
+                }
+                QueuedRackItems.Insert(Math.Min(i, QueuedRackItems.Count), rackItem);
+            }
+        }
+
+        if (SelectedRackItem is null && QueuedRackItems.Count > 0)
+        {
+            SelectedRackItem = QueuedRackItems[0];
+        }
+
+        UpdateRackLiveStates();
+        OnPropertyChanged(nameof(HasQueuedRackItems));
+        OnPropertyChanged(nameof(HasNoQueuedRackItems));
+        OnPropertyChanged(nameof(QueuedCountBadgeText));
+
+        if (_isPageVisible)
+        {
+            _ = RefreshRackThumbnailsAsync();
+        }
+    }
+
+    private void UpdateRackLiveStates()
+    {
+        bool isLive = _presentationCoordinator is not null
+            ? _presentationCoordinator.Status != PresentationStatus.Idle
+            : _presentationStateService.Status != PresentationStatus.Idle;
+
+        string? activeId = isLive
+            ? (_presentationCoordinator?.CurrentPresentationSource?.Id ?? _presentationStateService.ActiveSource?.Id)
+            : null;
+
+        foreach (var item in QueuedRackItems)
+        {
+            bool itemLive = isLive && !string.IsNullOrEmpty(activeId) &&
+                            string.Equals(item.Id, activeId, StringComparison.OrdinalIgnoreCase);
+            if (item.IsLive != itemLive)
+            {
+                item.IsLive = itemLive;
+            }
+        }
+
+        OnPropertyChanged(nameof(CanActivateSelectedRackItem));
+        ActivateSelectedSourceCommand.NotifyCanExecuteChanged();
+    }
+
+    public async Task RefreshRackThumbnailsAsync()
+    {
+        if (!_isPageVisible || _disposed || QueuedRackItems.Count == 0)
+        {
+            return;
+        }
+
+        _thumbnailRefreshCts?.Cancel();
+        _thumbnailRefreshCts?.Dispose();
+        _thumbnailRefreshCts = new CancellationTokenSource();
+        var ct = _thumbnailRefreshCts.Token;
+
+        var snapshot = QueuedRackItems.ToList();
+        foreach (var item in snapshot)
+        {
+            if (ct.IsCancellationRequested || !_isPageVisible)
+            {
+                break;
+            }
+
+            await RefreshSingleRackThumbnailAsync(item, ct);
+        }
+    }
+
+    private async Task RefreshSingleRackThumbnailAsync(SourceRackItem item, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested || !item.IsAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            if (item.Source is PowerPointSource ppt)
+            {
+                string? slidePath = ppt.CurrentSlideImagePath;
+                if (!string.IsNullOrWhiteSpace(slidePath) && File.Exists(slidePath))
+                {
+                    RunOnUIThread(() =>
+                    {
+                        var bmp = new BitmapImage { DecodePixelWidth = 240, UriSource = new Uri(slidePath) };
+                        item.ThumbnailSource = bmp;
+                        item.HasThumbnail = true;
+                    });
+                }
+                return;
+            }
+
+            if (item.Source is ImageMediaSource img && File.Exists(img.FilePath))
+            {
+                RunOnUIThread(() =>
+                {
+                    var bmp = new BitmapImage { DecodePixelWidth = 240, UriSource = new Uri(img.FilePath) };
+                    item.ThumbnailSource = bmp;
+                    item.HasThumbnail = true;
+                });
+                return;
+            }
+
+            if (item.Source is VideoMediaSource vid && File.Exists(vid.FilePath))
+            {
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(vid.FilePath);
+                using var thumb = await file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.VideosView, 240);
+                if (thumb is not null && !ct.IsCancellationRequested)
+                {
+                    RunOnUIThread(() =>
+                    {
+                        var bmp = new BitmapImage { DecodePixelWidth = 240 };
+                        bmp.SetSource(thumb);
+                        item.ThumbnailSource = bmp;
+                        item.HasThumbnail = true;
+                    });
+                }
+                return;
+            }
+
+            if (item.Source is WindowSource win && _diagnosticCaptureService is not null)
+            {
+                using var bitmap = await _diagnosticCaptureService.CaptureWindowThumbnailAsync(win, ct);
+                if (bitmap is not null && !ct.IsCancellationRequested)
+                {
+                    using var converted = bitmap.BitmapPixelFormat == BitmapPixelFormat.Bgra8 &&
+                                          bitmap.BitmapAlphaMode == BitmapAlphaMode.Premultiplied
+                        ? null
+                        : SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+
+                    var target = converted ?? bitmap;
+                    var tcs = new TaskCompletionSource();
+                    RunOnUIThread(async () =>
+                    {
+                        try
+                        {
+                            if (item.ThumbnailSource is SoftwareBitmapSource existingSource)
+                            {
+                                await existingSource.SetBitmapAsync(target);
+                                if (!item.HasThumbnail)
+                                {
+                                    item.HasThumbnail = true;
+                                }
+                            }
+                            else
+                            {
+                                var source = new SoftwareBitmapSource();
+                                await source.SetBitmapAsync(target);
+                                item.ThumbnailSource = source;
+                                item.HasThumbnail = true;
+                            }
+                        }
+                        catch
+                        {
+                            // Fallback cleanly to placeholder
+                        }
+                        finally
+                        {
+                            tcs.TrySetResult();
+                        }
+                    });
+                    await tcs.Task;
+                }
+                else if (!ct.IsCancellationRequested && item.HasThumbnail)
+                {
+                    // Window became minimized, protected, or blank -> revert cleanly to placeholder
+                    RunOnUIThread(() =>
+                    {
+                        item.HasThumbnail = false;
+                        item.ThumbnailSource = null;
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // Keep placeholder on thumbnail failure without disturbing presentation
+        }
+    }
+
+    #endregion
 
     public void Dispose()
     {
@@ -963,6 +1651,14 @@ public partial class SourcesViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _thumbnailLoopCts?.Cancel();
+        _thumbnailLoopCts?.Dispose();
+        _thumbnailRefreshCts?.Cancel();
+        _thumbnailRefreshCts?.Dispose();
         _presentationStateService.PropertyChanged -= OnPresentationStatePropertyChanged;
+        if (_presentationCoordinator is not null)
+        {
+            _presentationCoordinator.PropertyChanged -= OnPresentationCoordinatorPropertyChanged;
+        }
     }
 }

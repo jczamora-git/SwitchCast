@@ -70,6 +70,8 @@ public partial class PresentationViewModel : ObservableObject, IDisposable
 
     public CaptureSource? ActiveSource => _presentationStateService.ActiveSource;
 
+    public ZoomRegion? ActiveZoomRegion => _presentationCoordinator.ActiveZoomRegion;
+
     public ImageSource? PresentationImageSource => _presentationCoordinator.PresentationImageSource;
 
     public ImageSource? DirectImageSource =>
@@ -130,7 +132,11 @@ public partial class PresentationViewModel : ObservableObject, IDisposable
 
     private void OnPresentationCoordinatorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(IPresentationCoordinator.PresentationImageSource))
+        if (e.PropertyName == nameof(IPresentationCoordinator.ActiveZoomRegion))
+        {
+            RunOnUIThread(() => OnPropertyChanged(nameof(ActiveZoomRegion)));
+        }
+        else if (e.PropertyName == nameof(IPresentationCoordinator.PresentationImageSource))
         {
             RunOnUIThread(() => OnPropertyChanged(nameof(PresentationImageSource)));
         }

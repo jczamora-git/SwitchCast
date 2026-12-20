@@ -144,6 +144,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             }
             OnPropertyChanged(nameof(PowerPointSlideImageSource));
             OnPropertyChanged(nameof(PowerPointProgressText));
+            OnPropertyChanged(nameof(PowerPointCurrentSlideIndex));
             OnPropertyChanged(nameof(DirectImageSource));
         };
 
@@ -152,6 +153,12 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _powerPointLiveService.SlidePositionChanged += (s, e) =>
             {
                 OnPropertyChanged(nameof(PowerPointProgressText));
+                OnPropertyChanged(nameof(PowerPointCurrentSlideIndex));
+            };
+            _powerPointLiveService.SlideshowEnded += (s, e) =>
+            {
+                OnPropertyChanged(nameof(PowerPointProgressText));
+                OnPropertyChanged(nameof(PowerPointCurrentSlideIndex));
             };
         }
 
@@ -161,7 +168,18 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             _outputRenderer.FrameRenderCompleted += OnOutputRendererFrameRenderCompleted;
         }
 
-        _outputRenderer.ContentSizeChanged += (s, e) => ContentSizeChanged?.Invoke(this, e);
+        _outputRenderer.ContentSizeChanged += (s, e) =>
+        {
+            if (_lastContentDimensions.Width > 0 && _lastContentDimensions.Height > 0 &&
+                (_lastContentDimensions.Width != e.Width || _lastContentDimensions.Height != e.Height) &&
+                ActiveZoomRegion is not null)
+            {
+                // Source resolution changed while zoomed -> reset zoom safely
+                ResetZoom();
+            }
+            _lastContentDimensions = e;
+            ContentSizeChanged?.Invoke(this, e);
+        };
 
         _presentationWindowService.WindowOpened += (s, e) => OnPropertyChanged(nameof(IsOutputWindowOpen));
         _presentationWindowService.WindowClosed += OnWindowClosed;
@@ -176,6 +194,35 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
     public CaptureSource? ForegroundSource => _presentationStateService.ForegroundSource;
 
     public CaptureSource? CurrentPresentationSource => _presentationStateService.ActiveSource;
+
+    private ZoomRegion? _activeZoomRegion;
+    private (int Width, int Height) _lastContentDimensions;
+
+    public ZoomRegion? ActiveZoomRegion => _activeZoomRegion;
+
+    public bool IsRegionZoomActive => _activeZoomRegion is { IsValid: true };
+
+    public void SetZoomRegion(ZoomRegion? region)
+    {
+        if (region is not null && !region.IsValid)
+        {
+            region = null;
+        }
+
+        if (Equals(_activeZoomRegion, region))
+        {
+            return;
+        }
+
+        _activeZoomRegion = region;
+        OnPropertyChanged(nameof(ActiveZoomRegion));
+        OnPropertyChanged(nameof(IsRegionZoomActive));
+    }
+
+    public void ResetZoom()
+    {
+        SetZoomRegion(null);
+    }
 
     public bool IsOutputWindowOpen => _presentationWindowService.IsWindowOpen;
 
@@ -383,6 +430,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             }
 
             LastErrorMessage = null;
+            ResetZoom();
             _presentationStateService.SetStatus(PresentationStatus.Starting);
 
             // Ensure presentation output window is visible
@@ -432,6 +480,10 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 if (pptSource.IsLiveSlideshow && _powerPointLiveService is not null)
                 {
                     await _powerPointLiveService.StartSlideshowAsync(pptSource.FilePath).ConfigureAwait(false);
+                    if (pptSource.CurrentSlideIndex > 1)
+                    {
+                        await _powerPointLiveService.GoToSlideAsync(pptSource.CurrentSlideIndex).ConfigureAwait(false);
+                    }
                     if (_powerPointLiveService.SlideshowWindowHandle != nint.Zero)
                     {
                         var windowSource = new WindowSource
@@ -633,6 +685,7 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
             $"StopPresentation requested seq={sequence} | isShuttingDown={isShuttingDown} | Status={_presentationStateService.Status} | PID={Environment.ProcessId}");
 
         _isStoppingOrShuttingDown = true;
+        ResetZoom();
 
         await _transitionSemaphore.WaitAsync().ConfigureAwait(false);
         try
@@ -741,6 +794,11 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 throw new InvalidOperationException($"Source '{newSource.Title}' is marked unavailable.");
             }
 
+            if (_presentationStateService.ActiveSource?.Id != newSource.Id)
+            {
+                ResetZoom();
+            }
+
             if (_presentationStateService.ActiveSource?.Id == newSource.Id &&
                 (Status == PresentationStatus.Active || Status == PresentationStatus.Starting))
             {
@@ -816,6 +874,10 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
                 if (pptSource.IsLiveSlideshow && _powerPointLiveService is not null)
                 {
                     await _powerPointLiveService.StartSlideshowAsync(pptSource.FilePath).ConfigureAwait(false);
+                    if (pptSource.CurrentSlideIndex > 1)
+                    {
+                        await _powerPointLiveService.GoToSlideAsync(pptSource.CurrentSlideIndex).ConfigureAwait(false);
+                    }
                     if (_powerPointLiveService.SlideshowWindowHandle != nint.Zero)
                     {
                         var windowSource = new WindowSource

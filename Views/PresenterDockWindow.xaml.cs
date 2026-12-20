@@ -51,6 +51,8 @@ public sealed partial class PresenterDockWindow : Window
     private int _userPreferredY;
     private double _currentDockWidthDip = StandardDockWidthDip;
     private bool _nonClientRegionsPending;
+    private RegionZoomSelectorWindow? _activeRegionZoomWindow;
+    private RegionZoomToolbarWindow? _regionZoomToolbarWindow;
 
     public PresenterDockWindow()
     {
@@ -62,6 +64,9 @@ public sealed partial class PresenterDockWindow : Window
         Bindings.Update();
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.RegionZoomRequested += OnRegionZoomRequested;
+        ViewModel.RegionZoomToolbarToggleRequested += OnRegionZoomToolbarToggleRequested;
+        ViewModel.RegionZoomToolbarCloseRequested += OnRegionZoomToolbarCloseRequested;
         Closed += OnWindowClosed;
 
         InitializeAppWindow();
@@ -148,6 +153,13 @@ public sealed partial class PresenterDockWindow : Window
         if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero) return;
 
         CloseActiveMenu();
+        _activeRegionZoomWindow?.Close();
+        _activeRegionZoomWindow = null;
+        _regionZoomToolbarWindow?.Close();
+        _regionZoomToolbarWindow = null;
+        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
+        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
+        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
         _isAutoHidden = true;
         _isMinimized = true;
 
@@ -429,6 +441,13 @@ public sealed partial class PresenterDockWindow : Window
     private void ApplyWindowSizingAndPosition(bool initialCenter = false)
     {
         CloseActiveMenu();
+        _activeRegionZoomWindow?.Close();
+        _activeRegionZoomWindow = null;
+        _regionZoomToolbarWindow?.Close();
+        _regionZoomToolbarWindow = null;
+        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
+        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
+        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
 
         if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
         {
@@ -543,6 +562,13 @@ public sealed partial class PresenterDockWindow : Window
         {
             bool isSameType = _activeMenuWindow.CurrentMenuType == type;
             CloseActiveMenu();
+        _activeRegionZoomWindow?.Close();
+        _activeRegionZoomWindow = null;
+        _regionZoomToolbarWindow?.Close();
+        _regionZoomToolbarWindow = null;
+        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
+        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
+        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
             if (isSameType)
             {
                 return;
@@ -698,6 +724,16 @@ public sealed partial class PresenterDockWindow : Window
                 ExpandedMusicButton.Background = transparentBrush;
                 ExpandedMusicIcon.Foreground = primaryTextBrush;
             }
+
+            // 7. Region Zoom Toolbar / Active State
+            if (ViewModel.IsRegionZoomToolbarOpen || ViewModel.IsRegionZoomActive)
+            {
+                RegionZoomButton.Background = accentBrush;
+            }
+            else
+            {
+                RegionZoomButton.Background = transparentBrush;
+            }
         }
         catch
         {
@@ -708,11 +744,20 @@ public sealed partial class PresenterDockWindow : Window
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if (args.DidPositionChange && _appWindow is not null && !_isAutoHidden)
+        if ((args.DidPositionChange || args.DidSizeChange) && _appWindow is not null && !_isAutoHidden)
         {
-            _userPreferredX = _appWindow.Position.X;
-            _userPreferredY = _appWindow.Position.Y;
-            _hasUserPreferredPosition = true;
+            if (args.DidPositionChange)
+            {
+                _userPreferredX = _appWindow.Position.X;
+                _userPreferredY = _appWindow.Position.Y;
+                _hasUserPreferredPosition = true;
+            }
+
+            _regionZoomToolbarWindow?.AnchorBesideDock(new RectInt32(
+                _appWindow.Position.X,
+                _appWindow.Position.Y,
+                _appWindow.Size.Width,
+                _appWindow.Size.Height));
         }
 
         if (args.DidPresenterChange)
@@ -751,6 +796,98 @@ public sealed partial class PresenterDockWindow : Window
         return await PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle);
     }
 
+    private void OnRegionZoomToolbarToggleRequested(object? sender, EventArgs e)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (_regionZoomToolbarWindow is not null)
+        {
+            CloseRegionZoomToolbar();
+            return;
+        }
+
+        var toolbar = new RegionZoomToolbarWindow(ViewModel);
+        _regionZoomToolbarWindow = toolbar;
+        ViewModel.IsRegionZoomToolbarOpen = true;
+        toolbar.Closed += (_, _) =>
+        {
+            _regionZoomToolbarWindow = null;
+            ViewModel.IsRegionZoomToolbarOpen = false;
+        };
+
+        if (_appWindow is not null)
+        {
+            toolbar.AnchorBesideDock(new RectInt32(
+                _appWindow.Position.X,
+                _appWindow.Position.Y,
+                _appWindow.Size.Width,
+                _appWindow.Size.Height), force: true);
+        }
+
+        toolbar.Activate();
+    }
+
+    private void OnRegionZoomToolbarCloseRequested(object? sender, EventArgs e)
+    {
+        CloseRegionZoomToolbar();
+    }
+
+    private void CloseRegionZoomToolbar()
+    {
+        var toolbar = _regionZoomToolbarWindow;
+        _regionZoomToolbarWindow = null;
+        ViewModel.IsRegionZoomToolbarOpen = false;
+        toolbar?.Close();
+    }
+
+    private void OnRegionZoomRequested(object? sender, bool editExisting)
+    {
+        if (_isClosed || !ViewModel.CanUseRegionZoom)
+        {
+            return;
+        }
+
+        if (_activeRegionZoomWindow is not null)
+        {
+            _activeRegionZoomWindow.Activate();
+            return;
+        }
+
+        var coordinator = App.Current.Services.GetRequiredService<Services.IPresentationCoordinator>();
+        var captureCoordinator = App.Current.Services.GetService<Services.Capture.ICaptureCoordinator>();
+        var initialRegion = editExisting ? coordinator.ActiveZoomRegion : null;
+
+        ViewModel.IsSelectingZoomRegion = true;
+        ViewModel.ZoomState = editExisting ? Models.RegionZoomState.Editing : Models.RegionZoomState.Selecting;
+
+        var selector = new RegionZoomSelectorWindow(coordinator, captureCoordinator, initialRegion);
+        _activeRegionZoomWindow = selector;
+
+        selector.RegionApplied += (_, region) =>
+        {
+            coordinator.SetZoomRegion(region);
+            ViewModel.SyncZoomState();
+        };
+
+        selector.ResetZoomRequested += (_, _) =>
+        {
+            coordinator.ResetZoom();
+            ViewModel.SyncZoomState();
+        };
+
+        selector.Closed += (_, _) =>
+        {
+            _activeRegionZoomWindow = null;
+            ViewModel.IsSelectingZoomRegion = false;
+            ViewModel.SyncZoomState();
+        };
+
+        selector.Activate();
+    }
+
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
@@ -759,6 +896,13 @@ public sealed partial class PresenterDockWindow : Window
         _triggerWindow = null;
 
         CloseActiveMenu();
+        _activeRegionZoomWindow?.Close();
+        _activeRegionZoomWindow = null;
+        _regionZoomToolbarWindow?.Close();
+        _regionZoomToolbarWindow = null;
+        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
+        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
+        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
 
         if (_appWindow is not null)
         {

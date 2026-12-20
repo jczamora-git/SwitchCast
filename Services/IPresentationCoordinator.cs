@@ -229,4 +229,24 @@ public interface IPresentationCoordinator : INotifyPropertyChanged, IDisposable
     /// Raised when the native GPU presentation content dimensions change.
     /// </summary>
     event EventHandler<(int Width, int Height)>? ContentSizeChanged;
+
+    /// <summary>
+    /// Active normalized region zoom applied to the presentation output, or null if unzoomed.
+    /// </summary>
+    ZoomRegion? ActiveZoomRegion { get; }
+
+    /// <summary>
+    /// Gets whether Region Zoom is currently active on the presentation output.
+    /// </summary>
+    bool IsRegionZoomActive { get; }
+
+    /// <summary>
+    /// Applies a normalized region zoom to the currently live presentation output.
+    /// </summary>
+    void SetZoomRegion(ZoomRegion? region);
+
+    /// <summary>
+    /// Resets Region Zoom to show the full live source.
+    /// </summary>
+    void ResetZoom();
 }

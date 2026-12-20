@@ -4,389 +4,282 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:SwitchCast.Views"
     xmlns:vm="using:SwitchCast.ViewModels"
     mc:Ignorable="d"
-    Loaded="OnPageLoaded">
+    Loaded="OnPageLoaded"
+    Unloaded="OnPageUnloaded">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid HorizontalAlignment="Stretch">
-            <StackPanel x:Name="RootContentStackPanel"
-                        Spacing="16"
-                        Padding="24,18,24,24"
-                        MaxWidth="1120"
-                        HorizontalAlignment="Stretch"
-                        SizeChanged="OnRootContentSizeChanged">
-            
-            <!-- Header & Actions -->
-            <Grid x:Name="HeaderGrid" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+    <Page.Resources>
+        <views:BoolToVisibilityConverter x:Key="SourcesBoolToVis" />
+        <views:InverseBoolToVisibilityConverter x:Key="SourcesInvBoolToVis" />
+    </Page.Resources>
 
-                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+    <Grid Background="{ThemeResource AppBackgroundBrush}" Padding="24,18,24,20" RowSpacing="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- TOP: Heading, Queued Count, Add Source, Refresh -->
+        <Grid Grid.Row="0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <StackPanel Spacing="2">
                     <TextBlock Text="Sources"
                                FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="{ThemeResource AppTextPrimaryBrush}" />
-                    <TextBlock Text="Select windows, displays, and media to include in your presentation."
+                    <TextBlock Text="Manage queued inputs in your presentation rack. Select a card to inspect or activate."
                                FontSize="12"
                                Foreground="{ThemeResource AppTextSecondaryBrush}" />
                 </StackPanel>
 
-                <!-- Actions Header Strip -->
-                <StackPanel x:Name="HeaderActionsPanel"
-                            Grid.Row="0"
-                            Grid.Column="1"
-                            Orientation="Horizontal"
-                            Spacing="8"
-                            VerticalAlignment="Center">
-                    <!-- Add Media Button (visible when All Sources or Media Files selected) -->
-                    <Button Command="{x:Bind ViewModel.AddMediaCommand}"
-                            Visibility="{x:Bind ViewModel.IsMediaCategorySelected, Mode=OneWay}"
-                            Style="{StaticResource SubtleButtonStyle}"
-                            VerticalAlignment="Center"
-                            Padding="12,6"
-                            ToolTipService.ToolTip="Import local images (PNG, JPG, BMP) and videos (MP4, WMV)"
-                            AutomationProperties.Name="Add Media">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE710;" FontSize="13" />
-                            <TextBlock Text="Add Media" FontSize="12" />
-                        </StackPanel>
-                    </Button>
+                <Border Background="{ThemeResource AppBadgeBackgroundBrush}"
+                        BorderBrush="{ThemeResource AppBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10,4"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind ViewModel.QueuedCountBadgeText, Mode=OneWay}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                </Border>
+            </StackPanel>
 
-                    <!-- Import PowerPoint Button (Primary Action) -->
-                    <Button Command="{x:Bind ViewModel.AddPowerPointCommand}"
-                            Style="{StaticResource PrimaryAccentButtonStyle}"
-                            VerticalAlignment="Center"
-                            Padding="14,6"
-                            ToolTipService.ToolTip="Import PowerPoint presentation (.pptx)"
-                            AutomationProperties.Name="Import PowerPoint">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE8A1;" FontSize="13" />
-                            <TextBlock Text="Import PowerPoint" FontSize="12" />
-                        </StackPanel>
-                    </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Style="{StaticResource PrimaryAccentButtonStyle}"
+                        Padding="14,7"
+                        Click="OnAddSourceClicked"
+                        ToolTipService.ToolTip="Discover or import a source and add it to the rack">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE710;" FontSize="13" />
+                        <TextBlock Text="Add Source" FontSize="12" />
+                    </StackPanel>
+                </Button>
 
-                    <!-- Refresh Button (Secondary Action) -->
-                    <Button Command="{x:Bind ViewModel.RefreshSourcesCommand}"
-                            VerticalAlignment="Center"
-                            Padding="14,6"
-                            ToolTipService.ToolTip="Rescan running windows and connected monitors"
-                            AutomationProperties.Name="Refresh sources">
-                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                            <TextBlock Text="Refresh" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </Grid>
+                <Button Command="{x:Bind ViewModel.RefreshSourcesCommand}"
+                        Padding="12,7"
+                        ToolTipService.ToolTip="Rescan available windows, displays, cameras, and thumbnails">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <TextBlock Text="Refresh" FontSize="12" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
 
-            <!-- Error Notification -->
+        <!-- Error / Import InfoBars -->
+        <StackPanel Grid.Row="1" Spacing="6">
             <InfoBar IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                      Severity="Error"
-                     Title="Discovery Error"
+                     Title="Source Error"
                      Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                      IsClosable="True" />
-
-            <!-- Import Success Notice with View Action -->
             <InfoBar IsOpen="{x:Bind ViewModel.HasImportNotice, Mode=OneWay}"
                      Severity="Success"
                      Title="{x:Bind ViewModel.ImportNoticeMessage, Mode=OneWay}"
                      IsClosable="True"
-                     Closed="OnImportNoticeClosed">
-                <InfoBar.ActionButton>
-                    <Button Content="View"
-                            Command="{x:Bind ViewModel.ViewImportedSourceCommand}"
-                            Style="{StaticResource SubtleButtonStyle}"
-                            FontSize="12"
-                            Padding="8,4"
-                            AutomationProperties.Name="View imported source" />
-                </InfoBar.ActionButton>
-            </InfoBar>
+                     Closed="OnImportNoticeClosed" />
+        </StackPanel>
 
-            <!-- Dedicated Search & Category Selector Toolbar -->
-            <Border Background="{ThemeResource AppSurfaceBrush}"
-                    BorderBrush="{ThemeResource AppBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="12,10">
-                <Grid x:Name="ToolbarGrid" ColumnSpacing="10" RowSpacing="8">
+        <!-- MAIN AREA: Compact Selected Source Details & Explicit Actions Bar -->
+        <Border Grid.Row="2"
+                Background="{ThemeResource AppSurfaceBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,10">
+            <Grid>
+                <!-- When a rack item is selected -->
+                <Grid ColumnSpacing="14"
+                      Visibility="{x:Bind ViewModel.HasSelectedRackItem, Mode=OneWay, Converter={StaticResource SourcesBoolToVis}}">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
 
-                    <!-- Dedicated Search Input with Left Search Icon & Clear Action -->
-                    <Grid x:Name="SearchBoxContainer"
-                          Grid.Row="0"
-                          Grid.Column="0"
-                          MinWidth="240"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Center">
-                        <TextBox x:Name="SearchBox"
-                                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 PlaceholderText="Search windows, displays, media, or PowerPoint..."
-                                 FontSize="12"
-                                 Padding="32,6,30,6"
-                                 HorizontalAlignment="Stretch"
-                                 VerticalAlignment="Center"
-                                 AutomationProperties.Name="Search windows, displays, media, or PowerPoint" />
-                        <FontIcon Glyph="&#xE721;"
-                                  FontSize="12"
-                                  Foreground="{ThemeResource AppTextTertiaryBrush}"
-                                  HorizontalAlignment="Left"
-                                  VerticalAlignment="Center"
-                                  Margin="10,0,0,0"
-                                  IsHitTestVisible="False" />
-                        <Button Command="{x:Bind ViewModel.ClearSearchCommand}"
-                                Visibility="{x:Bind ViewModel.IsSearchQueryNotEmpty, Mode=OneWay}"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                Margin="0,0,4,0"
-                                Padding="6,4"
-                                Style="{StaticResource SubtleButtonStyle}"
-                                ToolTipService.ToolTip="Clear search"
-                                AutomationProperties.Name="Clear search query">
-                            <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{ThemeResource AppTextSecondaryBrush}" />
-                        </Button>
-                    </Grid>
-
-                    <!-- Compact Category Selection Dropdown -->
-                    <ComboBox x:Name="CategoryComboBox"
-                              Grid.Row="0"
-                              Grid.Column="1"
-                              Width="210"
-                              ItemsSource="{x:Bind ViewModel.CategoryOptions, Mode=OneWay}"
-                              SelectedItem="{x:Bind ViewModel.SelectedCategoryOption, Mode=TwoWay}"
-                              DisplayMemberPath="DisplayText"
-                              HorizontalAlignment="Left"
-                              FontSize="12"
-                              Padding="10,6"
-                              ToolTipService.ToolTip="Select source category"
-                              AutomationProperties.Name="Select source category" />
-
-                    <!-- Compact Queued Only Filter -->
-                    <CheckBox x:Name="QueuedOnlyCheckBox"
-                              Grid.Row="0"
-                              Grid.Column="2"
-                              IsChecked="{x:Bind ViewModel.ShowQueuedOnly, Mode=TwoWay}"
-                              Content="Queued Only"
-                              FontSize="12"
-                              VerticalAlignment="Center"
-                              Margin="4,0,0,0"
-                              ToolTipService.ToolTip="Filter visible results to only queued sources without modifying presentation queue"
-                              AutomationProperties.Name="Filter by queued only" />
-                </Grid>
-            </Border>
-
-            <!-- Search / Filter Results Feedback -->
-            <Grid Visibility="{x:Bind ViewModel.HasSearchFeedback, Mode=OneWay}" Margin="2,-4,2,0">
-                <TextBlock Text="{x:Bind ViewModel.SearchFeedbackText, Mode=OneWay}"
-                           FontSize="12"
-                           Foreground="{ThemeResource AppTextSecondaryBrush}" />
-            </Grid>
-
-            <!-- Loading Indicator -->
-            <StackPanel Visibility="{x:Bind ViewModel.IsRefreshing, Mode=OneWay}"
-                        Spacing="10"
-                        HorizontalAlignment="Center"
-                        Margin="0,28">
-                <ProgressRing IsActive="True" Width="32" Height="32" />
-                <TextBlock Text="Scanning active presentation sources..."
-                           FontSize="12"
-                           Foreground="{ThemeResource AppTextSecondaryBrush}" />
-            </StackPanel>
-
-            <!-- Empty State -->
-            <Border Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}"
-                    Padding="36,40"
-                    Background="{ThemeResource AppSurfaceBrush}"
-                    BorderBrush="{ThemeResource AppBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
-                    <Border Width="48" Height="48"
-                            Background="{ThemeResource AppBadgeBackgroundBrush}"
+                    <Border Grid.Column="0"
+                            Width="36"
+                            Height="36"
+                            CornerRadius="6"
+                            Background="{ThemeResource AppSurfaceElevatedBrush}"
                             BorderBrush="{ThemeResource AppBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="24"
-                            HorizontalAlignment="Center">
-                        <FontIcon Glyph="&#xE7F4;" FontSize="20" Foreground="{ThemeResource AppTextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            VerticalAlignment="Center">
+                        <FontIcon Glyph="{x:Bind ViewModel.SelectedRackItem.TypeGlyph, Mode=OneWay}"
+                                  FontSize="16"
+                                  Foreground="{ThemeResource AppAccentBrush}" />
                     </Border>
-                    <TextBlock Text="{x:Bind ViewModel.EmptyStateTitle, Mode=OneWay}"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Foreground="{ThemeResource AppTextPrimaryBrush}"
-                               HorizontalAlignment="Center" />
-                    <TextBlock Text="{x:Bind ViewModel.EmptyStateSubtitle, Mode=OneWay}"
-                               FontSize="12"
-                               Foreground="{ThemeResource AppTextSecondaryBrush}"
-                               HorizontalAlignment="Center"
-                               TextAlignment="Center" />
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
-                        <Button Content="Clear Search"
-                                Command="{x:Bind ViewModel.ClearSearchCommand}"
-                                Visibility="{x:Bind ViewModel.IsSearchQueryNotEmpty, Mode=OneWay}"
-                                Style="{StaticResource SubtleButtonStyle}" />
-                        <Button Content="Add Media"
-                                Command="{x:Bind ViewModel.AddMediaCommand}"
-                                Visibility="{x:Bind ViewModel.IsMediaCategorySelected, Mode=OneWay}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}" />
-                        <Button Content="Import PowerPoint"
-                                Command="{x:Bind ViewModel.AddPowerPointCommand}"
-                                Visibility="{x:Bind ViewModel.IsPowerPointCategorySelected, Mode=OneWay}"
-                                Style="{StaticResource PrimaryAccentButtonStyle}" />
-                        <Button Content="Refresh"
-                                Command="{x:Bind ViewModel.RefreshSourcesCommand}" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
 
-            <!-- Compact Discovered Sources List -->
-            <ItemsControl ItemsSource="{x:Bind ViewModel.DisplayedSources, Mode=OneWay}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SelectableSourceItem">
-                        <Grid Padding="12,8"
-                              Margin="0,0,0,4"
-                              Background="{ThemeResource AppSurfaceBrush}"
-                              BorderBrush="{ThemeResource AppBorderBrush}"
-                              BorderThickness="1"
-                              CornerRadius="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
-                            <!-- Type Glyph Tile / Real Application Icon -->
-                            <Border Grid.Column="0"
-                                    Width="32"
-                                    Height="32"
-                                    Background="{ThemeResource AppBadgeBackgroundBrush}"
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind ViewModel.SelectedRackItem.Title, Mode=OneWay}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Foreground="{ThemeResource AppTextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Background="{ThemeResource AppBadgeBackgroundBrush}"
                                     BorderBrush="{ThemeResource AppBorderBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="6"
-                                    Margin="0,0,12,0">
-                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <!-- Real Native Application Icon -->
-                                    <Image Source="{x:Bind IconSource, Mode=OneWay}"
-                                           Width="20"
-                                           Height="20"
-                                           Stretch="Uniform"
-                                           Visibility="{x:Bind HasIconSource, Mode=OneWay}" />
-
-                                    <!-- Fallback Glyph Icon -->
-                                    <FontIcon Glyph="{x:Bind TypeGlyph}"
-                                              FontSize="13"
-                                              Foreground="{ThemeResource AppAccentBrush}"
-                                              Visibility="{x:Bind HasNoIconSource, Mode=OneWay}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
-
-                            <!-- Title & Metadata -->
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" Margin="0,0,12,0">
-                                <TextBlock Text="{x:Bind Title}"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{ThemeResource AppTextPrimaryBrush}"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap"
-                                           MaxLines="1"
-                                           ToolTipService.ToolTip="{x:Bind Title}" />
-                                <TextBlock Text="{x:Bind Subtitle}"
-                                           FontSize="11"
-                                           Foreground="{ThemeResource AppTextSecondaryBrush}"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap"
-                                           MaxLines="1"
-                                           ToolTipService.ToolTip="{x:Bind Subtitle}" />
-                            </StackPanel>
-
-                            <!-- Unavailable Badge -->
-                            <Border Grid.Column="2"
-                                    Visibility="{x:Bind UnavailableBadgeVisibility, Mode=OneWay}"
-                                    Background="{ThemeResource AppBadgeBackgroundBrush}"
-                                    BorderBrush="{ThemeResource AppBorderBrush}"
-                                    BorderThickness="1"
-                                    Padding="6,2"
                                     CornerRadius="4"
-                                    Margin="0,0,10,0"
+                                    Padding="6,1"
                                     VerticalAlignment="Center">
-                                <TextBlock Text="Unavailable" FontSize="10" Foreground="{ThemeResource SystemFillColorCautionBrush}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Bind ViewModel.SelectedRackItem.StatusText, Mode=OneWay}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource AppTextSecondaryBrush}" />
                             </Border>
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.SelectedRackItem.Subtitle, Mode=OneWay}"
+                                   FontSize="11"
+                                   Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
 
-                            <!-- Remove Button (Media and PowerPoint files only) -->
-                            <Button Grid.Column="3"
-                                    Click="OnRemoveMediaClicked"
-                                    Visibility="{x:Bind RemoveButtonVisibility, Mode=OneWay}"
-                                    Style="{ThemeResource SubtleButtonStyle}"
-                                    Padding="6,4"
-                                    Margin="0,0,8,0"
-                                    ToolTipService.ToolTip="Remove from library"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.Name="Remove from library">
-                                <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource AppTextTertiaryBrush}" />
-                            </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Command="{x:Bind ViewModel.ActivateSelectedSourceCommand}"
+                                Style="{StaticResource PrimaryAccentButtonStyle}"
+                                Padding="14,7"
+                                ToolTipService.ToolTip="Send this source to the audience presentation output">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE768;" FontSize="12" />
+                                <TextBlock Text="Activate" FontSize="12" />
+                            </StackPanel>
+                        </Button>
 
-                            <!-- Selection Checkbox -->
-                            <CheckBox Grid.Column="4"
-                                      IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                      Content="Queue"
-                                      FontSize="12"
-                                      IsEnabled="{x:Bind IsAvailable, Mode=OneWay}"
-                                      VerticalAlignment="Center"
-                                      AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                        <Button Click="OnRenameSelectedClicked"
+                                Padding="10,7"
+                                ToolTipService.ToolTip="Rename display label">
+                            <FontIcon Glyph="&#xE8AC;" FontSize="12" />
+                        </Button>
 
-            <!-- Selection Queue Summary Footer -->
-            <Grid x:Name="QueueSummaryFooter"
-                  Padding="14,10"
-                  Background="{ThemeResource AppSurfaceBrush}"
-                  BorderBrush="{ThemeResource AppBorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+                        <Button Click="OnDetailsSelectedClicked"
+                                Padding="10,7"
+                                ToolTipService.ToolTip="Source properties and details">
+                            <FontIcon Glyph="&#xE946;" FontSize="12" />
+                        </Button>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE8B7;" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
-                    <TextBlock Text="{x:Bind ViewModel.QueueSummaryText, Mode=OneWay}"
+                        <Button Command="{x:Bind ViewModel.RefreshSelectedRackItemCommand}"
+                                Padding="10,7"
+                                ToolTipService.ToolTip="Refresh source thumbnail">
+                            <FontIcon Glyph="&#xE72C;" FontSize="12" />
+                        </Button>
+
+                        <Button Command="{x:Bind ViewModel.RemoveSelectedRackItemCommand}"
+                                Style="{StaticResource DestructiveButtonStyle}"
+                                Padding="10,7"
+                                ToolTipService.ToolTip="Remove from queue (does not delete files or close windows)">
+                            <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- When no rack item is selected -->
+                <TextBlock Text="Select a source card below to inspect or activate it, or click Add Source to queue an input."
+                           FontSize="12"
+                           Foreground="{ThemeResource AppTextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Visibility="{x:Bind ViewModel.HasSelectedRackItem, Mode=OneWay, Converter={StaticResource SourcesInvBoolToVis}}" />
+            </Grid>
+        </Border>
+
+        <!-- BOTTOM / PRIMARY FEATURE: Responsive Multi-Row Source Rack -->
+        <Border Grid.Row="3"
+                Background="{ThemeResource AppSurfaceBrush}"
+                BorderBrush="{ThemeResource AppBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14,12">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                <!-- Source Rack Header & Tile Density Controls -->
+                <Grid Grid.Row="0">
+                    <TextBlock Text="Source Rack"
                                FontSize="12"
                                FontWeight="SemiBold"
-                               Foreground="{ThemeResource AppTextPrimaryBrush}"
+                               Foreground="{ThemeResource AppTextSecondaryBrush}"
                                VerticalAlignment="Center" />
-                </StackPanel>
 
-                <TextBlock x:Name="QueueSummaryHotkeyHint"
-                           Grid.Column="1"
-                           Text="Switch sources via hotkeys (Ctrl+Shift+Right/Left) or Presenter Dock."
-                           FontSize="11"
-                           Foreground="{ThemeResource AppTextSecondaryBrush}"
-                           VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Command="{x:Bind ViewModel.DecreaseRackDensityCommand}"
+                                Padding="8,4"
+                                MinWidth="28"
+                                ToolTipService.ToolTip="Show fewer cards per row (larger tiles)">
+                            <FontIcon Glyph="&#xE738;" FontSize="10" />
+                        </Button>
+                        <TextBlock Text="{x:Bind ViewModel.RackDensityText, Mode=OneWay}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{ThemeResource AppTextSecondaryBrush}"
+                                   MinWidth="64"
+                                   TextAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Button Command="{x:Bind ViewModel.IncreaseRackDensityCommand}"
+                                Padding="8,4"
+                                MinWidth="28"
+                                ToolTipService.ToolTip="Show more cards per row (smaller tiles)">
+                            <FontIcon Glyph="&#xE710;" FontSize="10" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <ScrollViewer x:Name="RackScrollViewer"
+                              Grid.Row="1"
+                              HorizontalScrollBarVisibility="Disabled"
+                              HorizontalScrollMode="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Enabled"
+                              SizeChanged="OnRackScrollViewerSizeChanged">
+                    <StackPanel Orientation="Vertical" Spacing="10">
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.QueuedRackItems, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsWrapGrid Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SourceRackItem">
+                                    <views:SourceRackCard Item="{x:Bind}"
+                                                          Margin="0,0,12,12"
+                                                          CardSelected="OnRackCardSelected"
+                                                          ActivateRequested="OnRackCardActivateRequested"
+                                                          RenameRequested="OnRackCardRenameRequested"
+                                                          PropertiesRequested="OnRackCardPropertiesRequested"
+                                                          RefreshRequested="OnRackCardRefreshRequested"
+                                                          RemoveRequested="OnRackCardRemoveRequested" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Trailing + Add Source Tile -->
+                        <Button Click="OnAddSourceClicked"
+                                Width="{x:Bind ViewModel.RackCardWidth, Mode=OneWay}"
+                                Padding="12,14"
+                                CornerRadius="8"
+                                Background="{ThemeResource AppSurfaceElevatedBrush}"
+                                BorderBrush="{ThemeResource AppBorderBrush}"
+                                BorderThickness="1"
+                                HorizontalAlignment="Left"
+                                ToolTipService.ToolTip="Add a new source to the rack">
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE710;" FontSize="13" Foreground="{ThemeResource AppAccentBrush}" />
+                                <TextBlock Text="Add Source"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
-
-            </StackPanel>
-        </Grid>
-    </ScrollViewer>
+        </Border>
+    </Grid>
 </Page>
-
