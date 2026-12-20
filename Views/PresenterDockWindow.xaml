@@ -304,9 +304,10 @@
                                 Opacity="{x:Bind ViewModel.RegionZoomButtonOpacity, Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.RegionZoomButtonTooltip, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE71E;"
+                                <FontIcon x:Name="RegionZoomIcon"
+                                          Glyph="&#xE71E;"
                                           FontSize="11"
-                                          Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                                          Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                 <TextBlock Text="{x:Bind ViewModel.RegionZoomLevelBadgeText, Mode=OneWay}"
                                            Visibility="{x:Bind ViewModel.RegionZoomLevelBadgeVisibility, Mode=OneWay}"
                                            FontSize="9"

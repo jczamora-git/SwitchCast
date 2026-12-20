@@ -1,54 +1,64 @@
 # SwitchCast
 
-> **Seamless Windows Screen Sharing & Presentation Management**  
-> Capture applications, displays, images, and videos, queue your presentation sources, and switch seamlessly in a single stable output window without interrupting your meeting stream.
+> **Seamless Windows Screen Sharing & Interactive Presenter Workspace**  
+> Manage application windows, displays, PowerPoint decks, cameras, images, and videos from a responsive Source Rack, control slides independently, draw and zoom live regions, and switch seamlessly in one stable Presentation Output window.
 
-[![Release](https://img.shields.io/badge/Release-v1.5.0-FF7A59?style=flat-square)](https://github.com/jczamora-git/SwitchCast/releases)
+[![Release](https://img.shields.io/badge/Release-v1.6.0-FF7A59?style=flat-square)](https://github.com/jczamora-git/SwitchCast/releases/tag/v1.6.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-blue?style=flat-square)](https://github.com/jczamora-git/SwitchCast)
 [![Framework](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
 [![UI](https://img.shields.io/badge/UI-WinUI%203%20%2F%20Windows%20App%20SDK-0078D7?style=flat-square)](https://learn.microsoft.com/en-us/windows/apps/winui/winui3/)
-[![License](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Local-2ea44f?style=flat-square)](https://github.com/jczamora-git/SwitchCast)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Offline%20%26%20Local-2ea44f?style=flat-square)](https://github.com/jczamora-git/SwitchCast)
 
 ---
 
 ## Overview
 
-During virtual presentations and live screen-sharing sessions (Zoom, Microsoft Teams, Google Meet, Discord, OBS), presenters frequently need to transition between slide decks, IDE code editors, terminal windows, browser tabs, media assets, and application demos. Standard conferencing tools require stopping screen sharing, selecting another window or tab, and restarting screen sharing—disrupting the meeting flow and risking accidental exposure of private desktop content.
+During virtual presentations and live screen-sharing sessions (Zoom, Microsoft Teams, Google Meet, Discord, OBS), presenters frequently need to transition between PowerPoint slides, code editors, browser tabs, cameras, media files, and live demos. Standard conferencing tools require stopping and restarting screen sharing for each switch—disrupting flow and risking accidental exposure of private desktop content.
 
 **SwitchCast solves this problem.**
 
-Presenters share one dedicated, stable **Presentation Output** window in their meeting software. Inside SwitchCast, presenters queue multiple applications, monitors, images, or video files and switch between them instantly using the **Control Dashboard**, the lightweight **Floating Presenter Dock**, or **Global Keyboard Shortcuts**—all while the meeting audience sees a continuous, uninterrupted live presentation feed.
+Share one dedicated, stable **Presentation Output** window in your meeting software. Inside SwitchCast, organize sources in a visual **Source Rack**, preview and cue PowerPoint slides independently in **Slide Control**, annotate directly on screen, and magnify live areas with **Region Zoom**—all controlled from the **Dashboard**, the floating **Presenter Dock (SwitchDeck)**, or **Global Keyboard Shortcuts**.
 
 ---
 
 ## Key Features
 
-- **Live Window & Monitor Capture**: Hardware-accelerated desktop capture via `Windows.Graphics.Capture` and Direct3D 11.
-- **Media Presentation (Images & Videos)**: Import PNG, JPG, BMP, GIF images and MP4, MKV, MOV, WMV, AVI video files directly into the presentation queue with seamless rendering and zero format transcoding.
-- **Direct Video Audio Playback & Volume Controls**: High-fidelity local video audio playback with atomic audio/video seek synchronization, volume slider (0–100%), and instant mute toggles.
-- **Dedicated Fullscreen & Windowed Presentation Output**: Clean 16:9 audience-facing presentation canvas titled `"SwitchCast Presentation Output"`, supporting both standard windowed mode and native borderless fullscreen mode (`AppWindowPresenterKind.FullScreen`).
-- **Instant Seamless Source Switching**: Switch between queued application windows, physical displays, and media files in milliseconds with latest-request-wins concurrency serialization.
-- **Three Source Switching Modes**:
+- **Persistent Presentation Output**: Clean 16:9 audience-facing window titled `"SwitchCast Presentation Output"`, supporting windowed and native borderless fullscreen modes (`AppWindowPresenterKind.FullScreen`).
+- **Application Window & Monitor Capture**: Hardware-accelerated desktop capture via `Windows.Graphics.Capture` and Direct3D 11.
+- **Responsive Visual Source Rack**:
+  - Multi-row tile grid inspired by broadcast input racks with adjustable column density (`2–6` columns per row, persisted in user settings).
+  - Single-click selection without changing the live audience feed, explicit **Activate** action, context menu actions (Activate, Rename label, Details, Refresh, Remove), and live indicators.
+  - Non-intrusive window thumbnails captured via GDI `PrintWindow`/`BitBlt` without starting extra WGC sessions on inactive queued windows.
+- **Add Source Dialog**: Categorized import and discovery dialog supporting **Application Windows**, **Displays**, **PowerPoint**, **Camera**, **Video**, and **Image** sources with filtering and duplicate prevention.
+- **PowerPoint Slide Control**:
+  - Dedicated workspace for managing imported PowerPoint decks (static rendered slides and live PowerPoint slideshow capture).
+  - Independent **Selected Slide (Preview)** and **Live Output** states with a horizontal thumbnail filmstrip.
+  - Orange outline for the selected preview slide, green **LIVE** indicator for the on-air slide, and a primary **Take Slide** button to transfer the previewed slide to the audience.
+- **Active / Live / Active + Live Source Switching**:
   - **Live Only (`L`)** *(Default)*: Switches the shared output stream without changing your active desktop focus.
-  - **Active + Live (`A+L`)**: Switches the shared output stream and simultaneously brings the selected application window to the foreground.
-  - **Active Only (`A`)**: Brings the application to your desktop foreground for private interaction without altering the live audience feed.
-- **Floating Presenter Companion Dock**: Ultra-slim, always-on-top draggable floating toolbar with native Windows non-client caption dragging, live timecode scrub slider, transport controls (Restart, Backward 10s, Play/Pause, Forward 10s), switching mode selector, and fullscreen toggle.
-- **System-Wide Global Hotkeys**: Direct shortcut control across Windows even when SwitchCast is minimized or in the background.
-- **Live Presentation Controls**: Instant **Pause / Freeze-Frame** and 100% opaque **Blackout / Privacy Curtain** controls.
-- **Dynamic True-Color Native Icons**: Automatically extracts and displays authentic 32-bit Windows application icons (Chrome, Visual Studio, File Explorer, IDEs) in the Sources picker.
-- **Modern Fluent Design Shell**: Custom dark title bars, DPI-aware geometry centering, theme synchronization (Dark & Light modes), and Windows 11 Snap Layouts.
-- **Safe Window Lifecycle & Exit Confirmation**: Prevents accidental meeting terminations with clear prompts, independent secondary window lifecycle, and clean resource teardown.
-- **100% Privacy & Zero Telemetry**: Operates entirely offline on your local device. No network requests, analytics, or cloud dependencies.
+  - **Active + Live (`A+L`)**: Switches the shared output stream and brings the selected application window to the foreground.
+  - **Active Only (`A`)**: Brings the application to your desktop foreground without altering the live audience feed.
+- **Presenter Dock (SwitchDeck)**: Always-on-top, non-focus-stealing floating toolbar with collapsible groups, source switching controls, media transport/scrubbing, fullscreen toggle, and access to floating **Drawing Tools**, **Region Zoom**, and **Music Player** windows.
+- **Region Zoom**:
+  - Right-side floating vertical toolbar with **Select Region**, **Edit Region**, **Lock / Unlock**, **Zoom In (+) / Zoom Out (-)**, **Apply Zoom**, **Reset Zoom**, and **Close**.
+  - Interactive transparent desktop overlay with drag-to-select, move, and 8 resize handles, plus a passive click-through applied overlay scoped to the active window so the presenter can keep interacting normally with the original application.
+  - Drawing annotations remain synchronized with the zoomed source content inside Presentation Output.
+- **Drawing & Annotation Tools**: Capture-excluded presenter-side desktop overlay (`Surface A`) supporting Pointer (pass-through) and Draw modes with Pencil, Ballpen, Highlighter, Eraser, Undo/Redo, and Clear Drawing.
+- **Background Music & Playlists**: In-app music library and playlist management paired with a compact floating Music Player (`360 × 420` DIPs) with persistent background playback.
+- **Media Playback**: Import PNG, JPG, BMP, GIF images and MP4, MKV, MOV, WMV, AVI video files with local audio playback, seek/scrub synchronization, volume control, and mute toggles.
+- **Pause / Freeze & Blackout**: Instant live frame freeze and opaque privacy curtain controls.
+- **Global Keyboard Shortcuts**: System-wide hotkeys that work even when SwitchCast is minimized or in the background.
+- **100% Offline & Local**: Runs completely on your local device under standard user privileges with zero telemetry or cloud dependencies.
 
 ---
 
 ## Technology Stack
 
 - **Language & Runtime**: C# / .NET 8.0 (`net8.0-windows10.0.19041.0`)
-- **UI Framework**: WinUI 3 (Windows App SDK 1.5)
+- **UI Framework**: WinUI 3 (Windows App SDK `1.5.240802000`)
 - **Capture Engine**: `Windows.Graphics.Capture` (WinRT Interop) & Direct3D 11 swapchain pipelines
 - **Media Pipeline**: `Windows.Media.Playback.MediaPlayer` & `MediaPlayerElement`
-- **Diagnostic Capture**: Win32 GDI `PrintWindow` (`PW_RENDERFULLCONTENT`) and `BitBlt` fail-safe fallbacks
+- **Thumbnail & Diagnostic Capture**: Win32 GDI `PrintWindow` (`PW_RENDERFULLCONTENT`) and `BitBlt`
 - **Architecture**: Clean Architecture MVVM (`CommunityToolkit.Mvvm`, `Microsoft.Extensions.DependencyInjection`)
 - **Target OS**: Windows 10 (version 1809 / build 17763 or later) & Windows 11 (x64)
 
@@ -64,34 +74,49 @@ Presenters share one dedicated, stable **Presentation Output** window in their m
 ### Installation
 
 **Option A: Windows Setup Wizard (Recommended)**
-1. Download `SwitchCast-Setup-v1.5.0-x64.exe` from [Releases](https://github.com/jczamora-git/SwitchCast/releases).
+1. Download `SwitchCast-Setup-v1.6.0-x64.exe` from the [v1.6.0 Release](https://github.com/jczamora-git/SwitchCast/releases/tag/v1.6.0).
 2. Run the installer to set up SwitchCast with Start Menu integration and automatic upgrade support.
 
 **Option B: Portable Standalone Package**
-1. Download `SwitchCast-v1.5.0-win-x64.zip` from [Releases](https://github.com/jczamora-git/SwitchCast/releases).
+1. Download `SwitchCast-v1.6.0-win-x64.zip` from the [v1.6.0 Release](https://github.com/jczamora-git/SwitchCast/releases/tag/v1.6.0).
 2. Extract the archive to any folder on your computer.
 3. Launch `SwitchCast.exe`.
 
-*Note: SwitchCast is configured as a standalone, unpackaged desktop application. No installation of external .NET runtimes or Visual Studio dependencies is required.*
+*SwitchCast is packaged as a standalone, self-contained unpackaged desktop application. No separate .NET runtime or Visual Studio installation is required.*
 
 ---
 
 ## Basic Usage
 
-1. **Discover & Queue Sources**:
-   - Open SwitchCast and navigate to the **Sources** tab.
-   - Check the boxes next to the application windows, displays, images, or video files you want to include in your presentation.
-2. **Open Presentation Output**:
+1. **Add Sources to the Source Rack**:
+   - Navigate to **Sources** and click **Add Source**.
+   - Choose a category (**Application Windows**, **Displays**, **PowerPoint**, **Camera**, **Video**, or **Image**), select your item (or browse to import a file), and add it to the rack.
+   - Use the **− / +** density controls in the Source Rack header to adjust how many source tiles appear per row.
+   - Single-click a card to select it and inspect details; use **Activate** or the context menu to put it on air.
+2. **Manage PowerPoint Slides (Optional)**:
+   - Open **Slide Control** from the sidebar to select an imported PowerPoint deck.
+   - Click thumbnails in the bottom filmstrip to preview slides privately (**orange outline**). The audience continues seeing the current **LIVE** slide (**green indicator**).
+   - Click **Take Slide** to transition the audience to your selected slide, or use **Previous Slide / Next Slide** under **LIVE CONTROLS** to step the live output directly.
+3. **Open Presentation Output & Share in Meeting**:
    - Click **Open Output Window** from the Dashboard or Presenter Dock.
-3. **Share in Meeting**:
    - In Zoom, Microsoft Teams, or Google Meet, choose **Share Window** and select **"SwitchCast Presentation Output"**.
-4. **Start Presenting**:
-   - Click **Start Presenting** on the Dashboard or Presenter Dock.
-5. **Switch Between Sources & Control Media**:
-   - Use the Floating Presenter Dock, Dashboard, or **Global Hotkeys** (`Ctrl+Shift+Right` / `Ctrl+Shift+Left`) to switch smoothly between your queued sources.
-   - Control video playback (Seek, Scrub timeline, Play/Pause, Mute/Volume) directly from the dock.
-6. **Toggle Fullscreen**:
-   - Click the Fullscreen button on the dock or press `Escape` inside the output window to toggle borderless fullscreen.
+4. **Present & Switch Sources**:
+   - Click **Start Presenting** and switch sources using the **Dashboard**, **Presenter Dock**, **Source Rack**, or **Global Hotkeys**.
+   - Toggle fullscreen with the Dock fullscreen button or `Escape` inside the output window.
+
+---
+
+## Region Zoom Usage Guide
+
+Region Zoom magnifies a rectangular area of the currently live source in **Presentation Output** without moving, resizing, or zooming the original desktop application:
+
+1. Start presenting a source (such as a browser window, app, display, PowerPoint deck, camera, or video).
+2. Click the **Region Zoom** icon in the **Presenter Dock** to open the right-side floating Region Zoom toolbar.
+3. Click **Select Region** and drag a rectangle over the source area you want to magnify. Use the rectangle interior to move it and the 8 handles to resize it.
+4. Click **Apply Zoom** (or press `Enter`) to commit the region to the audience output (`Esc` cancels pending changes).
+5. The **Presentation Output** displays the magnified live region while you continue clicking, scrolling, and typing normally in the original application. A passive, click-through outline remains visible over the source window.
+6. Use **Edit Region** to adjust the selection, **Lock / Unlock** to protect the region from accidental edits, **Zoom In (+) / Zoom Out (−)** to adjust magnification, or **Reset Zoom** to restore the full source view.
+7. Any **Drawing** annotations associated with the live source scale and clip together with the zoomed region in Presentation Output.
 
 ---
 
@@ -112,17 +137,17 @@ Presenters share one dedicated, stable **Presentation Output** window in their m
 
 ---
 
-## Known Platform Behaviors
+## Known Platform Behaviors & Limitations
 
-- **Minimized Application Windows**: In accordance with standard Windows OS graphics compositor policy, minimized application windows suspend DirectX frame generation. SwitchCast retains the last captured frame until the window is restored.
-- **OS Protected Windows**: Windows with elevated DRM or display affinity flags (`WDA_MONITOR` / `WDA_EXCLUDEFROMCAPTURE`) cannot be captured by third-party software by design.
-- **Conferencing Audio Sharing**: Local video playback audio is routed to your default Windows audio playback device. To share audio with meeting attendees in conferencing tools (such as Zoom or Teams), select "Share system audio" in your meeting application's share dialog.
+- **Minimized Application Windows**: Windows Graphics Capture suspends frame generation for minimized windows. SwitchCast retains the last frame until the window is restored.
+- **OS Protected Windows**: Windows with `WDA_MONITOR` or `WDA_EXCLUDEFROMCAPTURE` display affinity cannot be captured by third-party software. The Region Zoom toolbar and overlay intentionally use `WDA_EXCLUDEFROMCAPTURE` to prevent leaking presenter controls during monitor capture, so they do not appear in standard Windows screenshots.
+- **Conferencing Audio Sharing**: Local video and music audio play through your default Windows audio output device. Select "Share system audio" in your conferencing app to share it with attendees.
 
 ---
 
 ## Contributing
 
-We welcome community contributions! Please read our [Contributing Guidelines](CONTRIBUTING.md) to understand our architectural principles, 480+ automated test requirements, and Pull Request submission workflow.
+We welcome community contributions! Please read our [Contributing Guidelines](CONTRIBUTING.md) for architecture details, build and test commands, regression testing expectations, and the Pull Request workflow.
 
 All external contributions must be submitted via Pull Requests. Official merge and release authority remains with authorized project maintainers. Maintainers can refer to the [Maintainer Setup Guide](docs/MAINTAINER_GUIDE.md).
 
@@ -130,9 +155,9 @@ All external contributions must be submitted via Pull Requests. Official merge a
 
 ## Security & Privacy
 
-SwitchCast is engineered as a 100% offline, privacy-first desktop application. Captured frames and window titles remain strictly in local system memory and are never transmitted over networks.
+SwitchCast operates 100% offline and locally. Captured frames, slide thumbnails, and window titles remain in local memory and are never transmitted over networks.
 
-To report a vulnerability or review our security practices, please consult our [Security Policy](SECURITY.md) and [Security Architecture Model](docs/SECURITY_MODEL.md).
+To report a vulnerability or review our privacy boundaries, please consult our [Security Policy](SECURITY.md) and [Security Architecture Model](docs/SECURITY_MODEL.md).
 
 ---
 
@@ -146,5 +171,4 @@ Created by **John Christopher King Zamora**
 
 ## Releases
 
-Official builds, installation wizards, and standalone release packages are published on the [GitHub Releases](https://github.com/jczamora-git/SwitchCast/releases) page.
-
+Official builds, installation wizards, checksums, and standalone release packages are published on the [GitHub Releases](https://github.com/jczamora-git/SwitchCast/releases) page.

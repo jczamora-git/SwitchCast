@@ -61,6 +61,11 @@ public interface IPresenterDockService
     event EventHandler? DockRevealed;
 
     /// <summary>
+    /// Gets the active PresenterDockViewModel instance owned by the open Presenter Dock window, or null if closed.
+    /// </summary>
+    object? ActiveViewModel { get; }
+
+    /// <summary>
     /// Opens or brings the presenter dock window to the foreground.
     /// </summary>
     void ShowDock();

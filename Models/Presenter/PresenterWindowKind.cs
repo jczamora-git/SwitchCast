@@ -18,5 +18,10 @@ public enum PresenterWindowKind
     /// <summary>
     /// Independent floating background music and playlist controller.
     /// </summary>
-    MusicPlayer
+    MusicPlayer,
+
+    /// <summary>
+    /// Independent floating Region Zoom toolbar anchored on the right edge of the presenter monitor.
+    /// </summary>
+    RegionZoom
 }

@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Older historical entries (prior to October 24, 2026) are archived in [docs/archive/CHANGELOG_ARCHIVE_2026-10.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/archive/CHANGELOG_ARCHIVE_2026-10.md).
 
+## [1.6.0] - 2026-12-21
+
+### Released (chore / release)
+- Bumped application, manifest, installer, and fallback version metadata from `1.5.5` to `1.6.0`.
+- Updated `README.md`, `CONTRIBUTING.md`, and `SECURITY.md` for v1.6.0 features, architecture, and privacy boundaries (`WDA_EXCLUDEFROMCAPTURE`).
+- Created [docs/releases/v1.6.0.md](file:///c:/Users/JC%20Zamora/source/repos/SwitchCast/SwitchCast/docs/releases/v1.6.0.md) covering PowerPoint Slide Control, responsive Source Rack & Add Source dialog, Region Zoom (toolbar + native interactive/passive overlay), and synchronized Drawing annotation scaling.
+
+---
+
 ## [1.5.5] - 2026-12-17
 
 ### Released (chore / release)

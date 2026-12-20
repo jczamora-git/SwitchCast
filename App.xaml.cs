@@ -200,6 +200,7 @@ public partial class App : Application
         services.AddSingleton<IPresentationCoordinator, PresentationCoordinator>();
         services.AddSingleton<IPresenterDockService, PresenterDockService>();
         services.AddSingleton<IAnnotationToolbarService, AnnotationToolbarService>();
+        services.AddSingleton<IRegionZoomToolbarService, RegionZoomToolbarService>();
         services.AddSingleton<IMusicPlayerWindowService, MusicPlayerWindowService>();
         services.AddSingleton<IPresenterWindowCoordinator, PresenterWindowCoordinator>();
         services.AddSingleton<IHotkeyService, Win32HotkeyService>();

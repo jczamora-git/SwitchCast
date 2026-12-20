@@ -215,6 +215,11 @@ public sealed partial class PresentationCoordinator : ObservableObject, IPresent
         }
 
         _activeZoomRegion = region;
+        Diagnostics.SwitchCastDiagnostics.LogInfo(
+            nameof(PresentationCoordinator),
+            region is not null
+                ? $"Zoom region updated | X={region.X:F3} Y={region.Y:F3} W={region.Width:F3} H={region.Height:F3} (~{region.ApproximateMagnification:F1}x)"
+                : "Zoom region reset");
         OnPropertyChanged(nameof(ActiveZoomRegion));
         OnPropertyChanged(nameof(IsRegionZoomActive));
     }

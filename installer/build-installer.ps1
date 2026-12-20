@@ -16,7 +16,7 @@
 param(
     [string]$Configuration = "Release",
     [string]$Platform = "x64",
-    [string]$Version = "1.5.5",
+    [string]$Version = "1.6.0",
     [switch]$SkipPublish,
 
     # Optional Production Code Signing Parameters

@@ -89,6 +89,7 @@
     <Compile Include="..\Services\Presenter\IPresenterWindowCoordinator.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Presenter\PresenterWindowCoordinator.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Presenter\IAnnotationToolbarService.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\Presenter\IRegionZoomToolbarService.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Presenter\IMusicPlayerWindowService.cs" Link="Linked\Services\Presenter\%(Filename)%(Extension)" />
     <Compile Include="..\Services\Annotations\*.cs" Link="Linked\Services\Annotations\%(Filename)%(Extension)" />
     <Compile Include="..\ViewModels\DashboardViewModel.cs" Link="Linked\ViewModels\%(Filename)%(Extension)" />

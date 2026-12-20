@@ -67,6 +67,13 @@
                     <FontIcon Glyph="&#xE70F;" FontSize="13" />
                 </Button>
 
+                <!-- 3. Lock / Unlock Region -->
+                <Button Command="{x:Bind ViewModel.ToggleRegionLockCommand}"
+                        Style="{StaticResource ZoomToolbarButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.RegionLockTooltip, Mode=OneWay}">
+                    <FontIcon Glyph="{x:Bind ViewModel.RegionLockGlyph, Mode=OneWay}" FontSize="13" />
+                </Button>
+
                 <Rectangle Height="1" Width="22" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,2" />
 
                 <!-- 3. Zoom In (+) -->

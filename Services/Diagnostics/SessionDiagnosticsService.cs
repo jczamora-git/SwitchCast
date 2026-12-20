@@ -68,7 +68,7 @@ public sealed class SessionDiagnosticsService : ISessionDiagnosticsService
             : Path.Combine(localAppData, "CrashDumps");
 
         var entryAssembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
-        _appVersion = entryAssembly.GetName().Version?.ToString(3) ?? "1.5.5";
+        _appVersion = entryAssembly.GetName().Version?.ToString(3) ?? "1.6.0";
         _osVersion = RuntimeInformation.OSDescription;
         _architecture = RuntimeInformation.ProcessArchitecture.ToString();
     }

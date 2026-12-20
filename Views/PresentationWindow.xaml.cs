@@ -448,6 +448,10 @@ public sealed partial class PresentationWindow : Window
         {
             Rect = new Windows.Foundation.Rect(clipX, clipY, targetW, targetH)
         };
+
+        Services.Diagnostics.SwitchCastDiagnostics.LogInfo(
+            nameof(PresentationWindow),
+            $"Output zoom transform applied | Scale={scale:F2} | Clip=({clipX:F0},{clipY:F0},{targetW:F0}x{targetH:F0})");
     }
 
     private void UpdateSwapChainPanelAspectSize()
@@ -476,8 +480,8 @@ public sealed partial class PresentationWindow : Window
 
     private Windows.Foundation.Rect GetVisibleContentBounds()
     {
-        double canvasWidth = AnnotationCanvas.ActualWidth;
-        double canvasHeight = AnnotationCanvas.ActualHeight;
+        double canvasWidth = ZoomViewportGrid.ActualWidth > 0 ? ZoomViewportGrid.ActualWidth : AnnotationCanvas.ActualWidth;
+        double canvasHeight = ZoomViewportGrid.ActualHeight > 0 ? ZoomViewportGrid.ActualHeight : AnnotationCanvas.ActualHeight;
         if (canvasWidth <= 0 || canvasHeight <= 0)
         {
             return new Windows.Foundation.Rect(0, 0, 1, 1);
@@ -550,10 +554,19 @@ public sealed partial class PresentationWindow : Window
     private Polyline CreatePolylineElement(AnnotationStroke stroke, Windows.Foundation.Rect bounds)
     {
         var color = ParseColorHex(stroke.ColorHex);
+        // Scale stroke thickness proportionally to the rendered content bounds relative to source pixel width
+        // (matching DesktopAnnotationOverlayWindow's GDI+ pixel stroke width), without mutating stroke.Thickness.
+        double scaledThickness = CalculateProportionalStrokeThickness(
+            stroke.Thickness,
+            bounds.Width,
+            bounds.Height,
+            _lastContentWidth,
+            _lastContentHeight);
+
         var polyline = new Polyline
         {
             Stroke = new SolidColorBrush(color),
-            StrokeThickness = stroke.Thickness,
+            StrokeThickness = scaledThickness,
             Opacity = stroke.Opacity,
             StrokeStartLineCap = stroke.Tool == AnnotationTool.Highlighter ? PenLineCap.Flat : PenLineCap.Round,
             StrokeEndLineCap = stroke.Tool == AnnotationTool.Highlighter ? PenLineCap.Flat : PenLineCap.Round,
@@ -568,6 +581,27 @@ public sealed partial class PresentationWindow : Window
         }
 
         return polyline;
+    }
+
+    public static double CalculateProportionalStrokeThickness(
+        double baseThickness,
+        double renderedWidth,
+        double renderedHeight,
+        double sourcePixelWidth,
+        double sourcePixelHeight)
+    {
+        if (baseThickness <= 0)
+        {
+            return 1.0;
+        }
+
+        if (sourcePixelWidth > 0 && sourcePixelHeight > 0 && renderedWidth > 0 && renderedHeight > 0)
+        {
+            double scale = Math.Min(renderedWidth / sourcePixelWidth, renderedHeight / sourcePixelHeight);
+            return Math.Max(1.0, baseThickness * scale);
+        }
+
+        return baseThickness;
     }
 
     private static Windows.UI.Color ParseColorHex(string hex)

@@ -252,4 +252,86 @@ public class RegionZoomTests
         Assert.True(closeRaised);
         mockCoordinator.Verify(c => c.ResetZoom(), Times.Never);
     }
+
+    [Fact]
+    public void PresenterDockViewModel_ToggleRegionZoomToolbar_DelegatesToWindowCoordinator()
+    {
+        var stateService = new PresentationStateService();
+        var mockCoordinator = new Mock<IPresentationCoordinator>();
+        var mockDockService = new Mock<IPresenterDockService>();
+        var mockWindowService = new Mock<IPresentationWindowService>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings());
+        var mockWindowCoordinator = new Mock<SwitchCast.Services.Presenter.IPresenterWindowCoordinator>();
+
+        using var vm = new PresenterDockViewModel(
+            mockCoordinator.Object,
+            stateService,
+            mockWindowService.Object,
+            mockDockService.Object,
+            mockSettingsService.Object,
+            coordinator: mockWindowCoordinator.Object);
+
+        vm.ToggleRegionZoomToolbarCommand.Execute(null);
+        mockWindowCoordinator.Verify(w => w.ToggleWindow(SwitchCast.Models.Presenter.PresenterWindowKind.RegionZoom), Times.Once);
+
+        vm.CloseRegionZoomToolbarCommand.Execute(null);
+        mockWindowCoordinator.Verify(w => w.CloseWindow(SwitchCast.Models.Presenter.PresenterWindowKind.RegionZoom), Times.Once);
+    }
+
+    [Fact]
+    public void PresenterDockViewModel_LockAndCancel_PreserveAppliedZoomAndBlockEdits()
+    {
+        var stateService = new PresentationStateService();
+        var mockCoordinator = new Mock<IPresentationCoordinator>();
+        var mockDockService = new Mock<IPresenterDockService>();
+        var mockWindowService = new Mock<IPresentationWindowService>();
+        var mockSettingsService = new Mock<IApplicationSettingsService>();
+        mockSettingsService.SetupGet(s => s.CurrentSettings).Returns(new UserSettings());
+
+        ZoomRegion.TryCreate(0.2, 0.2, 0.5, 0.5, out var appliedZoom);
+        var active = new WindowSource { Id = "win_1", Title = "Chrome", WindowHandle = 1, IsAvailable = true };
+        stateService.SetStatus(PresentationStatus.Active);
+        stateService.SetActiveSource(active);
+
+        mockCoordinator.SetupGet(c => c.Status).Returns(PresentationStatus.Active);
+        mockCoordinator.SetupGet(c => c.IsLive).Returns(true);
+        mockCoordinator.SetupGet(c => c.CurrentPresentationSource).Returns(active);
+        mockCoordinator.SetupGet(c => c.ActiveZoomRegion).Returns(() => appliedZoom);
+        mockCoordinator.SetupGet(c => c.IsRegionZoomActive).Returns(() => appliedZoom is { IsValid: true });
+        mockCoordinator.Setup(c => c.SetZoomRegion(It.IsAny<ZoomRegion?>())).Callback<ZoomRegion?>(z => appliedZoom = z);
+
+        using var vm = new PresenterDockViewModel(
+            mockCoordinator.Object,
+            stateService,
+            mockWindowService.Object,
+            mockDockService.Object,
+            mockSettingsService.Object);
+
+        int cancelCount = 0;
+        vm.RegionZoomCancelRequested += (_, _) => cancelCount++;
+
+        // Lock disables editing and requests overlay deactivation while preserving applied zoom
+        Assert.True(vm.CanToggleRegionLock);
+        Assert.True(vm.CanEditRegion);
+        vm.ToggleRegionLockCommand.Execute(null);
+        Assert.True(vm.IsRegionLocked);
+        Assert.Equal(RegionZoomState.Locked, vm.ZoomState);
+        Assert.False(vm.CanEditRegion);
+        Assert.Equal(appliedZoom, vm.AppliedZoomRegion);
+        Assert.Equal(1, cancelCount);
+
+        // Unlock re-enables editing
+        vm.ToggleRegionLockCommand.Execute(null);
+        Assert.False(vm.IsRegionLocked);
+        Assert.True(vm.CanEditRegion);
+        Assert.Equal(RegionZoomState.Zoomed, vm.ZoomState);
+
+        // Pending edit + Cancel discards pending without modifying applied zoom
+        ZoomRegion.TryCreate(0.1, 0.1, 0.3, 0.3, out var pending);
+        vm.PendingZoomRegion = pending;
+        vm.CancelPendingZoomCommand.Execute(null);
+        Assert.Null(vm.PendingZoomRegion);
+        Assert.Equal(appliedZoom, vm.AppliedZoomRegion);
+    }
 }

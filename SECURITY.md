@@ -6,22 +6,29 @@ Security fixes and maintenance patches are provided for the following versions o
 
 | Version | Supported | Notes |
 | :--- | :--- | :--- |
-| **v1.5.x** | **Yes** | Current stable production release line |
-| **v1.4.x** | No | Legacy release; users should upgrade to v1.5.x |
-| **v1.3.x** | No | Legacy release; users should upgrade to v1.5.x |
-| **< v1.3.0** | No | End of Life; unsupported |
+| **v1.6.x** | **Yes** | Current stable production release line |
+| **v1.5.x** | No | Previous release; users should upgrade to v1.6.x |
+| **v1.4.x** | No | Legacy release; users should upgrade to v1.6.x |
+| **< v1.4.0** | No | End of Life; unsupported |
 
 ---
 
-## 2. Architecture & Security Model
+## 2. Architecture & Privacy Boundaries
 
-SwitchCast is designed from the ground up as a **privacy-first, local-only presentation switcher** for Windows 10 and Windows 11. Understanding the system architecture helps evaluate potential security concerns:
+SwitchCast is designed as a **privacy-first, local-only presentation switcher** for Windows 10 and Windows 11. Understanding its privacy boundaries helps evaluate potential security concerns:
 
-- **100% Offline Execution**: SwitchCast operates exclusively on the presenter's local machine. It initiates zero network requests, transmits no analytics, contains no background telemetry, and makes no external egress.
-- **Local-Only Frame Pipeline**: Captured application frames and display textures reside entirely in local system and GPU memory (Direct3D 11 swapchains). Frames are never saved to disk or transmitted over networks.
-- **Standard User Privileges**: The application executes under standard, unprivileged user credentials. It does not require and does not request Windows administrator (UAC) elevation during standard operation.
-- **Windows Display Affinity**: The application respects OS-enforced window protection flags (`WDA_MONITOR` and `WDA_EXCLUDEFROMCAPTURE`) via standard Windows Graphics Capture (WGC) interop.
-- **Presenter Isolation**: The Presentation Output window is architecturally isolated from the presenter's Control Dashboard and SwitchDeck floating dock to prevent accidental mirroring of private controls.
+- **100% Local Processing**: SwitchCast runs exclusively on the presenter's local machine. It initiates no analytics, background telemetry, or cloud frame transmission.
+- **Local-Only Frame & Media Pipeline**: Captured application frames, PowerPoint slide thumbnails, source rack thumbnails, annotations, and display textures remain in local system/GPU memory (Direct3D 11 swapchains). Source window thumbnails use non-intrusive GDI `PrintWindow`/`BitBlt` captures without opening persistent WGC sessions on inactive queued windows.
+- **Windows Graphics Capture (WGC) Boundaries**: Live capture relies on standard Windows Graphics Capture interop. SwitchCast respects OS-enforced window protection flags (`WDA_MONITOR` and `WDA_EXCLUDEFROMCAPTURE`) and cannot bypass DRM or protected content restrictions.
+- **Presenter-Only Controls & Overlays**:
+  - The **Presentation Output** window is architecturally separate from the Control Dashboard, Source Rack, Slide Control workspace, Presenter Dock, and floating tool windows.
+  - The **Desktop Annotation Overlay** (`Surface A`) uses `WDA_EXCLUDEFROMCAPTURE` so private presenter annotations drawn on the desktop are not accidentally mirrored by raw display capture; strokes associated with the live source are rendered directly into Presentation Output.
+  - The **Region Zoom Toolbar** (`RegionZoomToolbarWindow`) and **Desktop Region Zoom Overlay** (`DesktopRegionZoomOverlayWindow`) intentionally apply `WDA_EXCLUDEFROMCAPTURE` (`0x11`) to protect presenter-only zoom outlines, dimming, and controls during display capture.
+  - `RegionZoomSelectorWindow` logs a warning if `SetWindowDisplayAffinity` fails so capture-exclusion issues are not silently ignored.
+- **Display Capture Limitations**:
+  - Not all floating presenter windows currently enforce identical display affinity: while the Region Zoom toolbar and overlay and the Desktop Annotation Overlay use `WDA_EXCLUDEFROMCAPTURE`, the Drawing Tools toolbar (`AnnotationToolbarWindow`) and floating Music Player (`MusicPlayerWindow`) do not currently enforce `WDA_EXCLUDEFROMCAPTURE`.
+  - When sharing a full physical monitor (`MonitorSource`) rather than the dedicated `"SwitchCast Presentation Output"` window or a specific application window, any non-excluded window placed on that monitor can be visible to the audience.
+- **Application Permissions**: SwitchCast runs under standard, unprivileged user credentials. It does not require or request Windows administrator (UAC) elevation during normal operation.
 
 For an extensive threat model and mitigation mapping, refer to [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
 
@@ -40,7 +47,7 @@ Please report security vulnerabilities using one of the following private channe
 To help us understand and resolve the issue quickly, please provide:
 - A descriptive title and summary of the vulnerability.
 - Detailed step-by-step instructions to reproduce the issue.
-- The affected component, file, or API surface (e.g., Direct3D swapchain, window enumeration, installer).
+- The affected component, file, or API surface (e.g., Direct3D swapchain, window enumeration, Region Zoom overlay, installer).
 - A minimal Proof of Concept (PoC), sample code, or crash log if applicable.
 - The version of SwitchCast and Windows build where the issue was observed.
 - Your assessment of the potential impact and severity.

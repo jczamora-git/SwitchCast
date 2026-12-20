@@ -52,7 +52,9 @@ public sealed partial class PresenterDockWindow : Window
     private double _currentDockWidthDip = StandardDockWidthDip;
     private bool _nonClientRegionsPending;
     private RegionZoomSelectorWindow? _activeRegionZoomWindow;
-    private RegionZoomToolbarWindow? _regionZoomToolbarWindow;
+    private Services.Presenter.DesktopRegionZoomOverlayWindow? _desktopZoomOverlay;
+    private Timer? _zoomOverlayTrackTimer;
+    private IntPtr _zoomOverlayTargetHwnd;
 
     public PresenterDockWindow()
     {
@@ -65,8 +67,7 @@ public sealed partial class PresenterDockWindow : Window
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ViewModel.RegionZoomRequested += OnRegionZoomRequested;
-        ViewModel.RegionZoomToolbarToggleRequested += OnRegionZoomToolbarToggleRequested;
-        ViewModel.RegionZoomToolbarCloseRequested += OnRegionZoomToolbarCloseRequested;
+        ViewModel.RegionZoomCancelRequested += OnRegionZoomCancelRequested;
         Closed += OnWindowClosed;
 
         InitializeAppWindow();
@@ -153,13 +154,6 @@ public sealed partial class PresenterDockWindow : Window
         if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero) return;
 
         CloseActiveMenu();
-        _activeRegionZoomWindow?.Close();
-        _activeRegionZoomWindow = null;
-        _regionZoomToolbarWindow?.Close();
-        _regionZoomToolbarWindow = null;
-        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
-        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
-        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
         _isAutoHidden = true;
         _isMinimized = true;
 
@@ -440,15 +434,6 @@ public sealed partial class PresenterDockWindow : Window
 
     private void ApplyWindowSizingAndPosition(bool initialCenter = false)
     {
-        CloseActiveMenu();
-        _activeRegionZoomWindow?.Close();
-        _activeRegionZoomWindow = null;
-        _regionZoomToolbarWindow?.Close();
-        _regionZoomToolbarWindow = null;
-        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
-        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
-        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
-
         if (_isClosed || _appWindow is null || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle))
         {
             return;
@@ -562,13 +547,6 @@ public sealed partial class PresenterDockWindow : Window
         {
             bool isSameType = _activeMenuWindow.CurrentMenuType == type;
             CloseActiveMenu();
-        _activeRegionZoomWindow?.Close();
-        _activeRegionZoomWindow = null;
-        _regionZoomToolbarWindow?.Close();
-        _regionZoomToolbarWindow = null;
-        ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
-        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
-        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
             if (isSameType)
             {
                 return;
@@ -612,7 +590,11 @@ public sealed partial class PresenterDockWindow : Window
             e.PropertyName == nameof(ViewModel.IsDrawingArmed) ||
             e.PropertyName == nameof(ViewModel.IsMusicPlayerVisible) ||
             e.PropertyName == nameof(ViewModel.IsBackgroundMusicPlaying) ||
-            e.PropertyName == nameof(ViewModel.IsBackgroundMusicMuted))
+            e.PropertyName == nameof(ViewModel.IsBackgroundMusicMuted) ||
+            e.PropertyName == nameof(ViewModel.IsRegionZoomToolbarOpen) ||
+            e.PropertyName == nameof(ViewModel.IsRegionZoomActive) ||
+            e.PropertyName == nameof(ViewModel.IsSelectingZoomRegion) ||
+            e.PropertyName == nameof(ViewModel.IsRegionLocked))
         {
             DispatcherQueue.TryEnqueue(UpdateActiveButtonStates);
         }
@@ -725,14 +707,16 @@ public sealed partial class PresenterDockWindow : Window
                 ExpandedMusicIcon.Foreground = primaryTextBrush;
             }
 
-            // 7. Region Zoom Toolbar / Active State
-            if (ViewModel.IsRegionZoomToolbarOpen || ViewModel.IsRegionZoomActive)
+            // 7. Region Zoom Toolbar / Active State (matches Drawing Tools styling)
+            if (ViewModel.IsRegionZoomToolbarOpen)
             {
                 RegionZoomButton.Background = accentBrush;
+                RegionZoomIcon.Foreground = whiteBrush;
             }
             else
             {
                 RegionZoomButton.Background = transparentBrush;
+                RegionZoomIcon.Foreground = ViewModel.IsRegionZoomActive ? accentBrush : primaryTextBrush;
             }
         }
         catch
@@ -744,20 +728,11 @@ public sealed partial class PresenterDockWindow : Window
     {
         if (_isClosed || WindowHandle == IntPtr.Zero || !IsWindow(WindowHandle)) return;
 
-        if ((args.DidPositionChange || args.DidSizeChange) && _appWindow is not null && !_isAutoHidden)
+        if (args.DidPositionChange && _appWindow is not null && !_isAutoHidden)
         {
-            if (args.DidPositionChange)
-            {
-                _userPreferredX = _appWindow.Position.X;
-                _userPreferredY = _appWindow.Position.Y;
-                _hasUserPreferredPosition = true;
-            }
-
-            _regionZoomToolbarWindow?.AnchorBesideDock(new RectInt32(
-                _appWindow.Position.X,
-                _appWindow.Position.Y,
-                _appWindow.Size.Width,
-                _appWindow.Size.Height));
+            _userPreferredX = _appWindow.Position.X;
+            _userPreferredY = _appWindow.Position.Y;
+            _hasUserPreferredPosition = true;
         }
 
         if (args.DidPresenterChange)
@@ -796,72 +771,69 @@ public sealed partial class PresenterDockWindow : Window
         return await PresenterDockConfirmationWindow.ShowConfirmationAsync(WindowHandle);
     }
 
-    private void OnRegionZoomToolbarToggleRequested(object? sender, EventArgs e)
-    {
-        if (_isClosed)
-        {
-            return;
-        }
-
-        if (_regionZoomToolbarWindow is not null)
-        {
-            CloseRegionZoomToolbar();
-            return;
-        }
-
-        var toolbar = new RegionZoomToolbarWindow(ViewModel);
-        _regionZoomToolbarWindow = toolbar;
-        ViewModel.IsRegionZoomToolbarOpen = true;
-        toolbar.Closed += (_, _) =>
-        {
-            _regionZoomToolbarWindow = null;
-            ViewModel.IsRegionZoomToolbarOpen = false;
-        };
-
-        if (_appWindow is not null)
-        {
-            toolbar.AnchorBesideDock(new RectInt32(
-                _appWindow.Position.X,
-                _appWindow.Position.Y,
-                _appWindow.Size.Width,
-                _appWindow.Size.Height), force: true);
-        }
-
-        toolbar.Activate();
-    }
-
-    private void OnRegionZoomToolbarCloseRequested(object? sender, EventArgs e)
-    {
-        CloseRegionZoomToolbar();
-    }
-
-    private void CloseRegionZoomToolbar()
-    {
-        var toolbar = _regionZoomToolbarWindow;
-        _regionZoomToolbarWindow = null;
-        ViewModel.IsRegionZoomToolbarOpen = false;
-        toolbar?.Close();
-    }
-
     private void OnRegionZoomRequested(object? sender, bool editExisting)
     {
-        if (_isClosed || !ViewModel.CanUseRegionZoom)
+        if (_isClosed || !ViewModel.CanUseRegionZoom || ViewModel.IsRegionLocked)
         {
-            return;
-        }
-
-        if (_activeRegionZoomWindow is not null)
-        {
-            _activeRegionZoomWindow.Activate();
             return;
         }
 
         var coordinator = App.Current.Services.GetRequiredService<Services.IPresentationCoordinator>();
         var captureCoordinator = App.Current.Services.GetService<Services.Capture.ICaptureCoordinator>();
-        var initialRegion = editExisting ? coordinator.ActiveZoomRegion : null;
+        var initialRegion = editExisting ? (ViewModel.PendingZoomRegion ?? coordinator.ActiveZoomRegion) : null;
 
         ViewModel.IsSelectingZoomRegion = true;
         ViewModel.ZoomState = editExisting ? Models.RegionZoomState.Editing : Models.RegionZoomState.Selecting;
+
+        // 1. Prefer transparent desktop overlay for live Window / Display sources
+        if (TryGetSourceScreenBounds(coordinator.CurrentPresentationSource, out int x, out int y, out int w, out int h, out IntPtr targetHwnd))
+        {
+            _activeRegionZoomWindow?.Close();
+            _activeRegionZoomWindow = null;
+
+            _desktopZoomOverlay ??= new Services.Presenter.DesktopRegionZoomOverlayWindow(
+                isPointInPresenterWindow: IsPointInPresenterWindow,
+                onPendingRegionChanged: region => DispatcherQueue.TryEnqueue(() =>
+                {
+                    ViewModel.PendingZoomRegion = region;
+                }),
+                onCancelRequested: () => DispatcherQueue.TryEnqueue(() =>
+                {
+                    ViewModel.CancelPendingZoomCommand.Execute(null);
+                }),
+                onApplyRequested: () => DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ViewModel.ApplyPendingZoomCommand.CanExecute(null))
+                    {
+                        ViewModel.ApplyPendingZoomCommand.Execute(null);
+                    }
+                }),
+                onReassertToolbarZOrder: () => DispatcherQueue.TryEnqueue(ReassertPresenterToolbarsAboveOverlay));
+
+            if (_desktopZoomOverlay.BeginSelection(x, y, w, h, initialRegion))
+            {
+                _zoomOverlayTargetHwnd = targetHwnd;
+                StartZoomOverlayTracking();
+                Services.Diagnostics.SwitchCastDiagnostics.LogInfo(
+                    nameof(PresenterDockWindow),
+                    $"Opened transparent desktop Region Zoom overlay | Bounds=({x},{y},{w}x{h}) | Edit={editExisting}");
+                return;
+            }
+            else
+            {
+                Services.Diagnostics.SwitchCastDiagnostics.LogWarning(
+                    nameof(PresenterDockWindow),
+                    "DesktopRegionZoomOverlayWindow.BeginSelection returned false; falling back to RegionZoomSelectorWindow.");
+            }
+        }
+
+        // 2. Fallback to presenter-only preview selector for PowerPoint/Camera/Video/Image or if WDA_EXCLUDEFROMCAPTURE failed
+        StopZoomOverlaySelection();
+        if (_activeRegionZoomWindow is not null)
+        {
+            _activeRegionZoomWindow.Activate();
+            return;
+        }
 
         var selector = new RegionZoomSelectorWindow(coordinator, captureCoordinator, initialRegion);
         _activeRegionZoomWindow = selector;
@@ -869,11 +841,14 @@ public sealed partial class PresenterDockWindow : Window
         selector.RegionApplied += (_, region) =>
         {
             coordinator.SetZoomRegion(region);
+            ViewModel.PendingZoomRegion = null;
+            ViewModel.IsSelectingZoomRegion = false;
             ViewModel.SyncZoomState();
         };
 
         selector.ResetZoomRequested += (_, _) =>
         {
+            ViewModel.PendingZoomRegion = null;
             coordinator.ResetZoom();
             ViewModel.SyncZoomState();
         };
@@ -888,6 +863,281 @@ public sealed partial class PresenterDockWindow : Window
         selector.Activate();
     }
 
+    private void OnRegionZoomCancelRequested(object? sender, EventArgs e)
+    {
+        if (_activeRegionZoomWindow is not null)
+        {
+            var win = _activeRegionZoomWindow;
+            _activeRegionZoomWindow = null;
+            win.Close();
+        }
+
+        // If an applied zoom exists on the current live source, transition cleanly to passive visible mode
+        // instead of hiding the orange rectangle and dimmed source border.
+        var coordinator = App.Current.Services.GetService<Services.IPresentationCoordinator>();
+        if (coordinator is { IsRegionZoomActive: true, ActiveZoomRegion: { IsValid: true } applied } &&
+            TryGetSourceScreenBounds(coordinator.CurrentPresentationSource, out int x, out int y, out int w, out int h, out IntPtr targetHwnd))
+        {
+            _desktopZoomOverlay ??= new Services.Presenter.DesktopRegionZoomOverlayWindow(
+                isPointInPresenterWindow: IsPointInPresenterWindow,
+                onPendingRegionChanged: region => DispatcherQueue.TryEnqueue(() =>
+                {
+                    ViewModel.PendingZoomRegion = region;
+                }),
+                onCancelRequested: () => DispatcherQueue.TryEnqueue(() =>
+                {
+                    ViewModel.CancelPendingZoomCommand.Execute(null);
+                }),
+                onApplyRequested: () => DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ViewModel.ApplyPendingZoomCommand.CanExecute(null))
+                    {
+                        ViewModel.ApplyPendingZoomCommand.Execute(null);
+                    }
+                }),
+                onReassertToolbarZOrder: () => DispatcherQueue.TryEnqueue(ReassertPresenterToolbarsAboveOverlay));
+
+            _zoomOverlayTargetHwnd = targetHwnd;
+            if (_desktopZoomOverlay.ShowAppliedRegion(x, y, w, h, applied))
+            {
+                ViewModel.IsAppliedOverlayVisible = true;
+                StartZoomOverlayTracking();
+                return;
+            }
+        }
+
+        StopZoomOverlaySelection();
+    }
+
+    private void StopZoomOverlaySelection()
+    {
+        _zoomOverlayTrackTimer?.Dispose();
+        _zoomOverlayTrackTimer = null;
+        _zoomOverlayTargetHwnd = IntPtr.Zero;
+        ViewModel.IsAppliedOverlayVisible = false;
+        _desktopZoomOverlay?.EndSelectionAndHide();
+    }
+
+    private void StartZoomOverlayTracking()
+    {
+        _zoomOverlayTrackTimer?.Dispose();
+        _zoomOverlayTrackTimer = new Timer(_ =>
+        {
+            if (_isClosed || _desktopZoomOverlay is null)
+            {
+                return;
+            }
+
+            bool trackingActive = _desktopZoomOverlay.IsInteractive || _desktopZoomOverlay.IsPassiveVisible;
+            if (!trackingActive && _zoomOverlayTargetHwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isClosed || _desktopZoomOverlay is null)
+                {
+                    return;
+                }
+
+                var coordinator = App.Current.Services.GetService<Services.IPresentationCoordinator>();
+                // Clear stale passive overlay immediately when presentation stops or enters blackout
+                if (coordinator is null || !coordinator.IsLive || coordinator.IsBlackout)
+                {
+                    if (coordinator is null || coordinator.Status == Models.PresentationStatus.Idle)
+                    {
+                        StopZoomOverlaySelection();
+                    }
+                    else if (_desktopZoomOverlay.IsPassiveVisible)
+                    {
+                        _desktopZoomOverlay.HideAppliedRegion();
+                        ViewModel.IsAppliedOverlayVisible = false;
+                    }
+                    return;
+                }
+
+                // If interactive selection is running, keep tracking its bounds directly
+                if (_desktopZoomOverlay.IsInteractive)
+                {
+                    if (_zoomOverlayTargetHwnd != IntPtr.Zero)
+                    {
+                        if (!IsWindow(_zoomOverlayTargetHwnd) || IsIconic(_zoomOverlayTargetHwnd))
+                        {
+                            StopZoomOverlaySelection();
+                            return;
+                        }
+                        if (TryGetWindowScreenBounds(_zoomOverlayTargetHwnd, out int bx, out int by, out int bw, out int bh))
+                        {
+                            _desktopZoomOverlay.UpdateBounds(bx, by, bw, bh);
+                        }
+                    }
+                    return;
+                }
+
+                // Passive applied mode: scope strictly to active WindowSource when it is foreground/visible
+                if (coordinator.ActiveZoomRegion is not { IsValid: true } applied)
+                {
+                    StopZoomOverlaySelection();
+                    return;
+                }
+
+                if (_zoomOverlayTargetHwnd != IntPtr.Zero)
+                {
+                    if (!IsWindow(_zoomOverlayTargetHwnd))
+                    {
+                        StopZoomOverlaySelection();
+                        return;
+                    }
+
+                    // Keep passive overlay hidden when source is minimized or an unrelated app is in the foreground
+                    IntPtr fg = GetForegroundWindow();
+                    bool fgIsOwnProcess = IsPointInPresenterOrAppWindow(fg);
+                    bool sourceIsForeground = fg == _zoomOverlayTargetHwnd || fgIsOwnProcess;
+
+                    if (IsIconic(_zoomOverlayTargetHwnd) || !sourceIsForeground)
+                    {
+                        _desktopZoomOverlay.HideAppliedRegion();
+                        ViewModel.IsAppliedOverlayVisible = false;
+                        return;
+                    }
+
+                    if (TryGetWindowScreenBounds(_zoomOverlayTargetHwnd, out int bx, out int by, out int bw, out int bh))
+                    {
+                        if (!_desktopZoomOverlay.IsPassiveVisible)
+                        {
+                            _desktopZoomOverlay.ShowAppliedRegion(bx, by, bw, bh, applied);
+                        }
+                        else
+                        {
+                            _desktopZoomOverlay.UpdateBounds(bx, by, bw, bh);
+                        }
+                        ViewModel.IsAppliedOverlayVisible = true;
+                    }
+                }
+                else if (coordinator.CurrentPresentationSource is Models.MonitorSource monSrc)
+                {
+                    if (!_desktopZoomOverlay.IsPassiveVisible)
+                    {
+                        _desktopZoomOverlay.ShowAppliedRegion(monSrc.Left, monSrc.Top, monSrc.Width, monSrc.Height, applied);
+                    }
+                    else
+                    {
+                        _desktopZoomOverlay.UpdateBounds(monSrc.Left, monSrc.Top, monSrc.Width, monSrc.Height);
+                    }
+                    ViewModel.IsAppliedOverlayVisible = true;
+                }
+            });
+        }, null, 120, 120);
+    }
+
+    private bool IsPointInPresenterOrAppWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        if (hwnd == WindowHandle) return true;
+
+        var zoomToolbar = App.Current.Services.GetService<Services.Presenter.IRegionZoomToolbarService>();
+        if (zoomToolbar is { IsOpen: true } && zoomToolbar.WindowHandle == hwnd) return true;
+
+        var drawingToolbar = App.Current.Services.GetService<Services.Presenter.IAnnotationToolbarService>();
+        if (drawingToolbar is { IsOpen: true } && drawingToolbar.WindowHandle == hwnd) return true;
+
+        var musicWindow = App.Current.Services.GetService<Services.Presenter.IMusicPlayerWindowService>();
+        if (musicWindow is { IsOpen: true } && musicWindow.WindowHandle == hwnd) return true;
+
+        return false;
+    }
+
+    private static bool TryGetSourceScreenBounds(Models.CaptureSource? source, out int x, out int y, out int w, out int h, out IntPtr targetHwnd)
+    {
+        x = y = w = h = 0;
+        targetHwnd = IntPtr.Zero;
+
+        if (source is Models.WindowSource winSrc)
+        {
+            var hwnd = (IntPtr)winSrc.WindowHandle;
+            if (hwnd != IntPtr.Zero && IsWindow(hwnd) && !IsIconic(hwnd) && TryGetWindowScreenBounds(hwnd, out x, out y, out w, out h))
+            {
+                targetHwnd = hwnd;
+                return true;
+            }
+            return false;
+        }
+
+        if (source is Models.MonitorSource monSrc && monSrc.Width > 0 && monSrc.Height > 0)
+        {
+            x = monSrc.Left;
+            y = monSrc.Top;
+            w = monSrc.Width;
+            h = monSrc.Height;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetWindowScreenBounds(IntPtr hwnd, out int x, out int y, out int w, out int h)
+    {
+        x = y = w = h = 0;
+        RECT rect;
+        int hr = DwmGetWindowAttribute(hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out rect, Marshal.SizeOf<RECT>());
+        if (hr != 0 || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
+        {
+            if (!GetWindowRect(hwnd, out rect))
+            {
+                return false;
+            }
+        }
+
+        x = rect.Left;
+        y = rect.Top;
+        w = rect.Right - rect.Left;
+        h = rect.Bottom - rect.Top;
+        return w > 0 && h > 0;
+    }
+
+    private void ReassertPresenterToolbarsAboveOverlay()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        ReassertTopmost();
+
+        var zoomToolbar = App.Current.Services.GetService<Services.Presenter.IRegionZoomToolbarService>();
+        if (zoomToolbar is { IsOpen: true, IsMinimized: false })
+        {
+            zoomToolbar.ReassertTopmost();
+        }
+    }
+
+    private bool IsPointInPresenterWindow(int screenX, int screenY)
+    {
+        if (WindowHandle != IntPtr.Zero && IsPointInHwnd(WindowHandle, screenX, screenY)) return true;
+
+        var zoomToolbar = App.Current.Services.GetService<Services.Presenter.IRegionZoomToolbarService>();
+        if (zoomToolbar is { IsOpen: true, IsMinimized: false } && IsPointInHwnd(zoomToolbar.WindowHandle, screenX, screenY)) return true;
+
+        var drawingToolbar = App.Current.Services.GetService<Services.Presenter.IAnnotationToolbarService>();
+        if (drawingToolbar is { IsOpen: true, IsMinimized: false } && IsPointInHwnd(drawingToolbar.WindowHandle, screenX, screenY)) return true;
+
+        var musicWindow = App.Current.Services.GetService<Services.Presenter.IMusicPlayerWindowService>();
+        if (musicWindow is { IsOpen: true, IsMinimized: false } && IsPointInHwnd(musicWindow.WindowHandle, screenX, screenY)) return true;
+
+        return false;
+    }
+
+    private static bool IsPointInHwnd(IntPtr hwnd, int px, int py)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        if (GetWindowRect(hwnd, out RECT r))
+        {
+            return px >= r.Left && px <= r.Right && py >= r.Top && py <= r.Bottom;
+        }
+        return false;
+    }
+
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _isClosed = true;
@@ -896,13 +1146,13 @@ public sealed partial class PresenterDockWindow : Window
         _triggerWindow = null;
 
         CloseActiveMenu();
+        StopZoomOverlaySelection();
+        _desktopZoomOverlay?.Dispose();
+        _desktopZoomOverlay = null;
         _activeRegionZoomWindow?.Close();
         _activeRegionZoomWindow = null;
-        _regionZoomToolbarWindow?.Close();
-        _regionZoomToolbarWindow = null;
         ViewModel.RegionZoomRequested -= OnRegionZoomRequested;
-        ViewModel.RegionZoomToolbarToggleRequested -= OnRegionZoomToolbarToggleRequested;
-        ViewModel.RegionZoomToolbarCloseRequested -= OnRegionZoomToolbarCloseRequested;
+        ViewModel.RegionZoomCancelRequested -= OnRegionZoomCancelRequested;
 
         if (_appWindow is not null)
         {
@@ -983,6 +1233,18 @@ public sealed partial class PresenterDockWindow : Window
 
     [DllImport("comctl32.dll")]
     private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, uint dwAttribute, out RECT pvAttribute, int cbAttribute);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);

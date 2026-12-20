@@ -269,6 +269,11 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsDrawingToolbarVisible));
                 NotifyToolsGroupProperties();
             }
+            else if (kind == Models.Presenter.PresenterWindowKind.RegionZoom)
+            {
+                IsRegionZoomToolbarOpen = _coordinator?.GetWindowState(Models.Presenter.PresenterWindowKind.RegionZoom) == Models.Presenter.PresenterWindowState.Visible;
+                SyncZoomState();
+            }
         });
     }
 
@@ -858,20 +863,54 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     private ZoomRegion? _pendingZoomRegion;
 
     [ObservableProperty]
+    private bool _isRegionLocked;
+
+    [ObservableProperty]
+    private bool _isAppliedOverlayVisible;
+
+    [ObservableProperty]
     private RegionZoomState _zoomState = RegionZoomState.Inactive;
 
+    public ZoomRegion? AppliedZoomRegion => _presentationCoordinator.ActiveZoomRegion;
+
+    public string? ActiveLiveSourceId =>
+        _presentationCoordinator.CurrentPresentationSource?.Id ?? _presentationStateService.ActiveSource?.Id;
+
+    public string? ActiveLiveSourceType =>
+        _presentationCoordinator.CurrentPresentationSource?.Type.ToString()
+        ?? _presentationStateService.ActiveSource?.Type.ToString();
+
     public bool IsRegionZoomActive => _presentationCoordinator.IsRegionZoomActive;
+
+    public bool IsRegionEditing => ZoomState == RegionZoomState.Editing;
 
     public bool CanUseRegionZoom =>
         IsPresenting &&
         (_presentationCoordinator.CurrentPresentationSource is not null || _presentationStateService.ActiveSource is not null);
 
-    public bool CanEditRegion => CanUseRegionZoom && (IsRegionZoomActive || PendingZoomRegion is { IsValid: true });
+    public string RegionZoomUnavailableReason => CanUseRegionZoom
+        ? string.Empty
+        : (!IsPresenting ? "No live presentation active" : "No active live source");
+
+    public bool CanEditRegion =>
+        CanUseRegionZoom &&
+        !IsRegionLocked &&
+        (IsRegionZoomActive || PendingZoomRegion is { IsValid: true });
+
+    public bool CanToggleRegionLock =>
+        CanUseRegionZoom &&
+        (IsRegionZoomActive || PendingZoomRegion is { IsValid: true });
 
     public bool CanApplyPendingZoom =>
         CanUseRegionZoom &&
         PendingZoomRegion is { IsValid: true } &&
         !Equals(PendingZoomRegion, _presentationCoordinator.ActiveZoomRegion);
+
+    public string RegionLockGlyph => IsRegionLocked ? "\uE72E" : "\uE785";
+
+    public string RegionLockTooltip => IsRegionLocked
+        ? "Unlock Region (allow editing)"
+        : "Lock Region (prevent accidental edits & pass mouse through)";
 
     public bool CanZoomIn =>
         CanUseRegionZoom &&
@@ -930,19 +969,34 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     public double RegionZoomButtonOpacity => CanUseRegionZoom ? 1.0 : 0.45;
 
     public event EventHandler<bool>? RegionZoomRequested;
+    public event EventHandler? RegionZoomCancelRequested;
     public event EventHandler? RegionZoomToolbarToggleRequested;
     public event EventHandler? RegionZoomToolbarCloseRequested;
 
     [RelayCommand]
     private void ToggleRegionZoomToolbar()
     {
-        RegionZoomToolbarToggleRequested?.Invoke(this, EventArgs.Empty);
+        if (_coordinator is not null)
+        {
+            _coordinator.ToggleWindow(Models.Presenter.PresenterWindowKind.RegionZoom);
+        }
+        else
+        {
+            RegionZoomToolbarToggleRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     [RelayCommand]
     private void CloseRegionZoomToolbar()
     {
-        RegionZoomToolbarCloseRequested?.Invoke(this, EventArgs.Empty);
+        if (_coordinator is not null)
+        {
+            _coordinator.CloseWindow(Models.Presenter.PresenterWindowKind.RegionZoom);
+        }
+        else
+        {
+            RegionZoomToolbarCloseRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanUseRegionZoom))]
@@ -954,13 +1008,48 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanUseRegionZoom))]
     private void SelectRegion()
     {
+        if (IsRegionLocked)
+        {
+            SwitchCastDiagnostics.LogInfo(nameof(PresenterDockViewModel), "SelectRegion ignored because region is locked.");
+            return;
+        }
+
+        SwitchCastDiagnostics.LogInfo(
+            nameof(PresenterDockViewModel),
+            $"SelectRegion clicked | CanUse={CanUseRegionZoom} | SourceType={ActiveLiveSourceType ?? "None"} | SourceId={ActiveLiveSourceId ?? "None"} | Status={Status}");
+
+        ZoomState = RegionZoomState.Selecting;
+        IsSelectingZoomRegion = true;
         RegionZoomRequested?.Invoke(this, false);
     }
 
     [RelayCommand(CanExecute = nameof(CanEditRegion))]
     private void EditRegion()
     {
+        SwitchCastDiagnostics.LogInfo(
+            nameof(PresenterDockViewModel),
+            $"EditRegion clicked | SourceType={ActiveLiveSourceType ?? "None"} | HasApplied={AppliedZoomRegion is not null} | HasPending={PendingZoomRegion is not null}");
+
+        ZoomState = RegionZoomState.Editing;
+        IsSelectingZoomRegion = true;
         RegionZoomRequested?.Invoke(this, true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleRegionLock))]
+    private void ToggleRegionLock()
+    {
+        IsRegionLocked = !IsRegionLocked;
+        SwitchCastDiagnostics.LogInfo(
+            nameof(PresenterDockViewModel),
+            $"ToggleRegionLock | IsRegionLocked={IsRegionLocked}");
+
+        if (IsRegionLocked)
+        {
+            // Locked state never intercepts desktop input
+            IsSelectingZoomRegion = false;
+            RegionZoomCancelRequested?.Invoke(this, EventArgs.Empty);
+        }
+        SyncZoomState();
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyPendingZoom))]
@@ -968,10 +1057,30 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     {
         if (PendingZoomRegion is { IsValid: true } pending)
         {
+            SwitchCastDiagnostics.LogInfo(
+                nameof(PresenterDockViewModel),
+                $"ApplyPendingZoom | X={pending.X:F3} Y={pending.Y:F3} W={pending.Width:F3} H={pending.Height:F3} (~{pending.ApproximateMagnification:F1}x)");
+
             _presentationCoordinator.SetZoomRegion(pending);
             PendingZoomRegion = null;
+            IsSelectingZoomRegion = false;
+            RegionZoomCancelRequested?.Invoke(this, EventArgs.Empty);
             SyncZoomState();
         }
+        else
+        {
+            SwitchCastDiagnostics.LogWarning(nameof(PresenterDockViewModel), "ApplyPendingZoom ignored: no valid pending zoom region.");
+        }
+    }
+
+    [RelayCommand]
+    private void CancelPendingZoom()
+    {
+        SwitchCastDiagnostics.LogInfo(nameof(PresenterDockViewModel), "CancelPendingZoom executed.");
+        PendingZoomRegion = null;
+        IsSelectingZoomRegion = false;
+        RegionZoomCancelRequested?.Invoke(this, EventArgs.Empty);
+        SyncZoomState();
     }
 
     [RelayCommand(CanExecute = nameof(CanZoomIn))]
@@ -997,8 +1106,19 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(IsRegionZoomActive))]
     private void ResetRegionZoom()
     {
+        SwitchCastDiagnostics.LogInfo(nameof(PresenterDockViewModel), "ResetRegionZoom requested.");
         PendingZoomRegion = null;
+        IsRegionLocked = false;
+        IsSelectingZoomRegion = false;
+        RegionZoomCancelRequested?.Invoke(this, EventArgs.Empty);
         _presentationCoordinator.ResetZoom();
+        SyncZoomState();
+    }
+
+    partial void OnIsRegionLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(RegionLockGlyph));
+        OnPropertyChanged(nameof(RegionLockTooltip));
         SyncZoomState();
     }
 
@@ -1025,39 +1145,74 @@ public partial class PresenterDockViewModel : ObservableObject, IDisposable
         NotifyToolsGroupProperties();
     }
 
+    private bool _isSyncingZoomState;
+
     public void SyncZoomState()
     {
-        if (!CanUseRegionZoom)
+        if (_isSyncingZoomState)
         {
-            ZoomState = RegionZoomState.Inactive;
-        }
-        else if (!IsSelectingZoomRegion)
-        {
-            ZoomState = IsRegionZoomActive ? RegionZoomState.Zoomed : RegionZoomState.Inactive;
+            return;
         }
 
-        OnPropertyChanged(nameof(IsRegionZoomActive));
-        OnPropertyChanged(nameof(CanUseRegionZoom));
-        OnPropertyChanged(nameof(CanEditRegion));
-        OnPropertyChanged(nameof(CanApplyPendingZoom));
-        OnPropertyChanged(nameof(CanZoomIn));
-        OnPropertyChanged(nameof(CanZoomOut));
-        OnPropertyChanged(nameof(RegionZoomButtonTooltip));
-        OnPropertyChanged(nameof(RegionZoomLevelBadgeText));
-        OnPropertyChanged(nameof(RegionZoomLevelBadgeVisibility));
-        OnPropertyChanged(nameof(RegionZoomStatusText));
-        OnPropertyChanged(nameof(ResetZoomButtonVisibility));
-        OnPropertyChanged(nameof(SelectRegionButtonVisibility));
-        OnPropertyChanged(nameof(EditRegionButtonVisibility));
-        OnPropertyChanged(nameof(RegionZoomButtonOpacity));
-        RequestRegionZoomCommand.NotifyCanExecuteChanged();
-        SelectRegionCommand.NotifyCanExecuteChanged();
-        EditRegionCommand.NotifyCanExecuteChanged();
-        ApplyPendingZoomCommand.NotifyCanExecuteChanged();
-        ZoomInCommand.NotifyCanExecuteChanged();
-        ZoomOutCommand.NotifyCanExecuteChanged();
-        ResetRegionZoomCommand.NotifyCanExecuteChanged();
-        NotifyToolsGroupProperties();
+        _isSyncingZoomState = true;
+        try
+        {
+            if (!CanUseRegionZoom)
+            {
+                IsRegionLocked = false;
+                PendingZoomRegion = null;
+                IsSelectingZoomRegion = false;
+                ZoomState = RegionZoomState.Inactive;
+            }
+            else if (!IsSelectingZoomRegion)
+            {
+                if (IsRegionLocked && (IsRegionZoomActive || PendingZoomRegion is { IsValid: true }))
+                {
+                    ZoomState = RegionZoomState.Locked;
+                }
+                else
+                {
+                    ZoomState = IsRegionZoomActive ? RegionZoomState.Zoomed : RegionZoomState.Inactive;
+                }
+            }
+
+            OnPropertyChanged(nameof(AppliedZoomRegion));
+            OnPropertyChanged(nameof(IsAppliedOverlayVisible));
+            OnPropertyChanged(nameof(ActiveLiveSourceId));
+            OnPropertyChanged(nameof(ActiveLiveSourceType));
+            OnPropertyChanged(nameof(RegionZoomUnavailableReason));
+            OnPropertyChanged(nameof(IsRegionZoomActive));
+            OnPropertyChanged(nameof(IsRegionEditing));
+            OnPropertyChanged(nameof(CanUseRegionZoom));
+            OnPropertyChanged(nameof(CanEditRegion));
+            OnPropertyChanged(nameof(CanToggleRegionLock));
+            OnPropertyChanged(nameof(CanApplyPendingZoom));
+            OnPropertyChanged(nameof(RegionLockGlyph));
+            OnPropertyChanged(nameof(RegionLockTooltip));
+            OnPropertyChanged(nameof(CanZoomIn));
+            OnPropertyChanged(nameof(CanZoomOut));
+            OnPropertyChanged(nameof(RegionZoomButtonTooltip));
+            OnPropertyChanged(nameof(RegionZoomLevelBadgeText));
+            OnPropertyChanged(nameof(RegionZoomLevelBadgeVisibility));
+            OnPropertyChanged(nameof(RegionZoomStatusText));
+            OnPropertyChanged(nameof(ResetZoomButtonVisibility));
+            OnPropertyChanged(nameof(SelectRegionButtonVisibility));
+            OnPropertyChanged(nameof(EditRegionButtonVisibility));
+            OnPropertyChanged(nameof(RegionZoomButtonOpacity));
+            RequestRegionZoomCommand.NotifyCanExecuteChanged();
+            SelectRegionCommand.NotifyCanExecuteChanged();
+            EditRegionCommand.NotifyCanExecuteChanged();
+            ToggleRegionLockCommand.NotifyCanExecuteChanged();
+            ApplyPendingZoomCommand.NotifyCanExecuteChanged();
+            ZoomInCommand.NotifyCanExecuteChanged();
+            ZoomOutCommand.NotifyCanExecuteChanged();
+            ResetRegionZoomCommand.NotifyCanExecuteChanged();
+            NotifyToolsGroupProperties();
+        }
+        finally
+        {
+            _isSyncingZoomState = false;
+        }
     }
 
     [RelayCommand]

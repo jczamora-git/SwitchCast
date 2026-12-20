@@ -64,7 +64,13 @@ public sealed partial class RegionZoomSelectorWindow : Window
         InitializeComponent();
 
         var hwnd = WindowNative.GetWindowHandle(this);
-        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        bool affinityOk = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        if (!affinityOk)
+        {
+            Services.Diagnostics.SwitchCastDiagnostics.LogWarning(
+                nameof(RegionZoomSelectorWindow),
+                "SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) returned false on selection overlay.");
+        }
 
         var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);

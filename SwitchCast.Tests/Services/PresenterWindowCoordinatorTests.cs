@@ -12,6 +12,7 @@ public class PresenterWindowCoordinatorTests
     private readonly Mock<IPresenterDockService> _dockServiceMock = new();
     private readonly Mock<IAnnotationToolbarService> _toolbarServiceMock = new();
     private readonly Mock<IMusicPlayerWindowService> _musicServiceMock = new();
+    private readonly Mock<IRegionZoomToolbarService> _regionZoomServiceMock = new();
     private readonly Mock<IAnnotationService> _annotationServiceMock = new();
 
     private PresenterWindowCoordinator CreateCoordinator()
@@ -20,7 +21,8 @@ public class PresenterWindowCoordinatorTests
             _dockServiceMock.Object,
             _toolbarServiceMock.Object,
             _musicServiceMock.Object,
-            _annotationServiceMock.Object);
+            _annotationServiceMock.Object,
+            regionZoomToolbarService: _regionZoomServiceMock.Object);
     }
 
     [Fact]

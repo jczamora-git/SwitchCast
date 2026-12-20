@@ -8,6 +8,7 @@ public enum RegionZoomState
     Inactive,
     Selecting,
     Editing,
+    Locked,
     Zoomed
 }
 

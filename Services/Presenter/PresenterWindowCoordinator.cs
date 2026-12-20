@@ -12,6 +12,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
     private readonly IPresenterDockService _dockService;
     private readonly IAnnotationToolbarService _toolbarService;
     private readonly IMusicPlayerWindowService _musicService;
+    private readonly IRegionZoomToolbarService? _regionZoomToolbarService;
     private readonly IAnnotationService? _annotationService;
     private readonly Diagnostics.ISessionDiagnosticsService? _sessionDiagnostics;
     private readonly HashSet<PresenterWindowKind> _minimizedByGroup = new();
@@ -24,13 +25,15 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         IAnnotationToolbarService toolbarService,
         IMusicPlayerWindowService musicService,
         IAnnotationService? annotationService = null,
-        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null)
+        Diagnostics.ISessionDiagnosticsService? sessionDiagnostics = null,
+        IRegionZoomToolbarService? regionZoomToolbarService = null)
     {
         _dockService = dockService ?? throw new ArgumentNullException(nameof(dockService));
         _toolbarService = toolbarService ?? throw new ArgumentNullException(nameof(toolbarService));
         _musicService = musicService ?? throw new ArgumentNullException(nameof(musicService));
         _annotationService = annotationService;
         _sessionDiagnostics = sessionDiagnostics;
+        _regionZoomToolbarService = regionZoomToolbarService;
 
         _dockService.DockOpened += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
         _dockService.DockClosed += (_, _) => OnWindowStateChanged(PresenterWindowKind.SwitchDeck);
@@ -48,6 +51,14 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         _musicService.Closed += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
         _musicService.Minimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
         _musicService.Restored += (_, _) => OnWindowStateChanged(PresenterWindowKind.MusicPlayer);
+
+        if (_regionZoomToolbarService is not null)
+        {
+            _regionZoomToolbarService.Opened += (_, _) => OnWindowStateChanged(PresenterWindowKind.RegionZoom);
+            _regionZoomToolbarService.Closed += (_, _) => OnWindowStateChanged(PresenterWindowKind.RegionZoom);
+            _regionZoomToolbarService.Minimized += (_, _) => OnWindowStateChanged(PresenterWindowKind.RegionZoom);
+            _regionZoomToolbarService.Restored += (_, _) => OnWindowStateChanged(PresenterWindowKind.RegionZoom);
+        }
     }
 
     public void SetDispatcherQueue(Microsoft.UI.Dispatching.DispatcherQueue? dispatcherQueue)
@@ -56,6 +67,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         _dockService.SetDispatcherQueue(dispatcherQueue);
         _toolbarService.SetDispatcherQueue(dispatcherQueue);
         _musicService.SetDispatcherQueue(dispatcherQueue);
+        _regionZoomToolbarService?.SetDispatcherQueue(dispatcherQueue);
     }
 
     public PresenterWindowState GetWindowState(PresenterWindowKind kind) => kind switch
@@ -72,6 +84,10 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
             ? PresenterWindowState.Closed
             : (_musicService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
 
+        PresenterWindowKind.RegionZoom => _regionZoomToolbarService is null || !_regionZoomToolbarService.IsOpen
+            ? PresenterWindowState.Closed
+            : (_regionZoomToolbarService.IsMinimized ? PresenterWindowState.Minimized : PresenterWindowState.Visible),
+
         _ => PresenterWindowState.Closed
     };
 
@@ -79,13 +95,15 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Visible ||
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.AutoHidden ||
         GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Visible ||
-        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Visible;
+        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Visible ||
+        GetWindowState(PresenterWindowKind.RegionZoom) == PresenterWindowState.Visible;
 
     public bool IsAnyWindowMinimized =>
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.Minimized ||
         GetWindowState(PresenterWindowKind.SwitchDeck) == PresenterWindowState.AutoHidden ||
         GetWindowState(PresenterWindowKind.DrawingTools) == PresenterWindowState.Minimized ||
-        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized;
+        GetWindowState(PresenterWindowKind.MusicPlayer) == PresenterWindowState.Minimized ||
+        GetWindowState(PresenterWindowKind.RegionZoom) == PresenterWindowState.Minimized;
 
     public void ShowWindow(PresenterWindowKind kind) => ShowWindow(kind, activate: true);
 
@@ -112,6 +130,13 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 case PresenterWindowKind.MusicPlayer:
                     if (_musicService.IsMinimized) _musicService.RestoreWindow();
                     else _musicService.ShowWindow();
+                    break;
+                case PresenterWindowKind.RegionZoom:
+                    if (_regionZoomToolbarService is not null)
+                    {
+                        if (_regionZoomToolbarService.IsMinimized) _regionZoomToolbarService.RestoreToolbar();
+                        else _regionZoomToolbarService.ShowToolbar();
+                    }
                     break;
             }
         });
@@ -145,6 +170,9 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 case PresenterWindowKind.MusicPlayer:
                     _musicService.MinimizeWindow();
                     break;
+                case PresenterWindowKind.RegionZoom:
+                    _regionZoomToolbarService?.MinimizeToolbar();
+                    break;
             }
         });
     }
@@ -164,6 +192,9 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 case PresenterWindowKind.MusicPlayer:
                     _musicService.RestoreWindow();
                     break;
+                case PresenterWindowKind.RegionZoom:
+                    _regionZoomToolbarService?.RestoreToolbar();
+                    break;
             }
         });
     }
@@ -182,6 +213,9 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                     break;
                 case PresenterWindowKind.MusicPlayer:
                     _musicService.CloseWindow();
+                    break;
+                case PresenterWindowKind.RegionZoom:
+                    _regionZoomToolbarService?.CloseToolbar();
                     break;
             }
         });
@@ -204,6 +238,13 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 case PresenterWindowKind.MusicPlayer:
                     if (_musicService.IsMinimized) _musicService.RestoreWindow();
                     else _musicService.ToggleWindow();
+                    break;
+                case PresenterWindowKind.RegionZoom:
+                    if (_regionZoomToolbarService is not null)
+                    {
+                        if (_regionZoomToolbarService.IsMinimized) _regionZoomToolbarService.RestoreToolbar();
+                        else _regionZoomToolbarService.ToggleToolbar();
+                    }
                     break;
             }
         });
@@ -231,6 +272,12 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
             {
                 _minimizedByGroup.Add(PresenterWindowKind.MusicPlayer);
                 _musicService.MinimizeWindow();
+            }
+
+            if (GetWindowState(PresenterWindowKind.RegionZoom) == PresenterWindowState.Visible)
+            {
+                _minimizedByGroup.Add(PresenterWindowKind.RegionZoom);
+                _regionZoomToolbarService?.MinimizeToolbar();
             }
         });
     }
@@ -262,6 +309,10 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
                 {
                     _musicService.RestoreWindow();
                 }
+                if (GetWindowState(PresenterWindowKind.RegionZoom) == PresenterWindowState.Minimized)
+                {
+                    _regionZoomToolbarService?.RestoreToolbar();
+                }
             }
         });
     }
@@ -274,6 +325,7 @@ public sealed class PresenterWindowCoordinator : IPresenterWindowCoordinator
             _dockService.CloseDock();
             _toolbarService.CloseToolbar();
             _musicService.CloseWindow();
+            _regionZoomToolbarService?.CloseToolbar();
             _annotationService?.ClearAllSessions();
         });
     }

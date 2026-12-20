@@ -2,15 +2,15 @@
 
 - **Verified-after-commit**: `daeb611` (plus `v1.5.5` version bump verified)
 - **Branch**: `main`
-- **Date**: 2026-12-17
+- **Date**: 2026-12-21
 
 ## 1. Freshness Rule
 This digest is fresh if `git diff --stat daeb611..HEAD -- . ':!.agents' ':!docs' ':!AGENTS.md'` returns empty (excluding `1.5.5` version metadata).
 If code changes exist beyond `daeb611`, inspect only the commit titles via `git log daeb611..HEAD --oneline`.
 
 ## 2. Version & Test Status
-- **Version**: `SwitchCast.csproj` states `1.5.5` (released).
-- **Test Status**: **632 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
+- **Version**: `SwitchCast.csproj` states `1.6.0` (release preparation complete).
+- **Test Status**: **663 passed, 0 failed, 0 skipped (100%)** verified (`dotnet test SwitchCast.Tests/SwitchCast.Tests.csproj -c Release`).
 
 ## 3. Hard Guardrails
 - **GPU Pipeline**: Do NOT touch the experimental GPU renderer, D3D11 device provider, or swapchain composition logic unless explicitly assigned.
@@ -40,7 +40,7 @@ Run commands sequentially; wait for actual exit results before proceeding:
 - `Services/` — Platform, capture, diagnostics (`Services/PresentationWindowService.cs`, `Services/Presenter/PresenterWindowCoordinator.cs`, `Services/Capture/Direct3D11GpuPresentationRenderer.cs`).
 - `ViewModels/` — MVVM ViewModels (`MainViewModel.cs`, `PresenterDockViewModel.cs`, `SettingsViewModel.cs`).
 - `Views/` — WinUI 3 XAML windows and pages (`MainWindow.xaml`, `PresenterDockWindow.xaml`, `SettingsPage.xaml`, `PresenterDockTriggerWindow.cs`).
-- `SwitchCast.Tests/` — 632 automated unit and regression tests (`SwitchCast.Tests.csproj`).
+- `SwitchCast.Tests/` — 663 automated unit and regression tests (`SwitchCast.Tests.csproj`).
 
 ## 7. Feature Status
 - [x] Window & Monitor Capture (`Windows.Graphics.Capture`, Direct3D 11 swapchain).
